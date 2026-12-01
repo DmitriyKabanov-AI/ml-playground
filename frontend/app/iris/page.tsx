@@ -50,7 +50,6 @@ function IrisOriginal() {
         <p className="text-rose-500">
           Ошибка загрузки артефакта: {rErr ?? iErr}
         </p>
-        <ExtendedModelChoices active={currentModel?.name ?? undefined}/>
       </Card>
     );
   }
@@ -85,9 +84,7 @@ function IrisOriginal() {
         onSelect={(id) => setSelectedModel("iris", id)}
       />
 
-      <ExtendedModelChoices active={currentModel?.name ?? undefined}/>
       <MetricsGrid metrics={metrics} />
-      <OriginalMetrics originalModel={currentModel} name={currentModel?.name??""} values={{...currentModel?.metrics,...metrics}}/>
 
       <div className="grid lg:grid-cols-2 gap-5">
         <ConfusionMatrix labels={labels} matrix={matrix} />
@@ -95,7 +92,14 @@ function IrisOriginal() {
       </div>
 
       <div className="space-y-2"><p className="text-xs text-slate-500">Исходный демонстрационный симулятор на точках Iris; не является инференсом выбранной модели. Для сравнения новых моделей используй переключатели расширенных моделей.</p><IrisLiveSimulator data={iris.points} /></div>
-      <OriginalExtraGraphs task="iris" heading="Iris" name={currentModel?.name??""}/>
+      <OriginalExtraGraphs task="iris" heading="Iris" name={currentModel?.name ?? ""}>
+        <ExtendedModelChoices active={currentModel?.name ?? undefined}/>
+        <OriginalMetrics
+          originalModel={currentModel}
+          name={currentModel?.name ?? ""}
+          values={{ ...currentModel?.metrics, ...metrics }}
+        />
+      </OriginalExtraGraphs>
     </div>
   );
 }

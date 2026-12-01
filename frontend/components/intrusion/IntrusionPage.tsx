@@ -143,7 +143,7 @@ export default function IntrusionPage() {
   const [modelIdx, setModelIdx] = useState<number | null>(null);
   const [thr, setThr] = useState<number | null>(null);
 
-  if (error) return <div className="space-y-4"><ReportError message={error} /><ExtendedModelChoices/></div>;
+  if (error) return <div className="space-y-4"><ReportError message={error} /></div>;
   if (!report) return <ReportSkeleton />;
 
   const models = report.models;
@@ -178,8 +178,6 @@ export default function IntrusionPage() {
       </div>
 
       <ModelChips models={models} idx={idx} onSelect={select} />
-      <ExtendedModelChoices active={model.name}/>
-
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="MCC" value={fmtNum(d.mcc, 4)} tone="text-emerald-500" hint="Использует все четыре клетки confusion matrix" />
         <MetricTile label="PR-AUC" value={fmtNum(model.pr_auc, 4)} hint="Площадь под precision–recall; baseline = prevalence" />
@@ -192,8 +190,6 @@ export default function IntrusionPage() {
         <MetricTile label="Accuracy" value={fmtPct(d.accuracy, 3)} tone="text-slate-500" hint="Почти не отличает baseline от модели" />
         <MetricTile label="FP / FN" value={`${fmtInt(counts.fp)} / ${fmtInt(counts.fn)}`} />
       </div>
-
-      <OriginalMetrics originalModel={model as unknown as Record<string,unknown>} name={model.name} values={{...d,...counts,threshold:thr??model.threshold,roc_auc:model.roc_auc,pr_auc:model.pr_auc}}/>
 
       <div className="grid lg:grid-cols-2 gap-5">
         <IntrusionThresholdPanel model={model} thr={thr} onThr={setThr} counts={counts} />
@@ -227,7 +223,14 @@ export default function IntrusionPage() {
         ]}
         rules={n.rules}
       />
-      <OriginalExtraGraphs task="network_intrusion" heading="Network Intrusion" name={model.name}/>
+      <OriginalExtraGraphs task="network_intrusion" heading="Network Intrusion" name={model.name}>
+        <ExtendedModelChoices active={model.name}/>
+        <OriginalMetrics
+          originalModel={model as unknown as Record<string, unknown>}
+          name={model.name}
+          values={{ ...d, ...counts, threshold: thr ?? model.threshold, roc_auc: model.roc_auc, pr_auc: model.pr_auc }}
+        />
+      </OriginalExtraGraphs>
     </div>
   );
 }

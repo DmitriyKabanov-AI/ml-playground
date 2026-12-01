@@ -41,27 +41,31 @@ export function OriginalExtraGraphs({
   task,
   heading,
   name,
+  children,
 }: {
   task: string;
   heading: string;
   name: string;
+  children?: ReactNode;
 }) {
   const lab = useScenarioLab();
-  if (!lab?.report) return null;
-
-  const matched = findLabModel(lab.report, name);
+  const report = lab?.report;
+  const matched = report ? findLabModel(report, name) : undefined;
   const selected =
-    lab.chosen ?? matched?.name ?? lab.report.best_model ?? lab.report.models[0]?.name;
+    lab?.chosen ?? matched?.name ?? report?.best_model ?? report?.models[0]?.name ?? name;
   if (!selected) return null;
 
   return (
     <section className="space-y-5 pt-4 border-t border-border">
       <h2 className="text-xl font-bold">Дополнительные модели, метрики и графики</h2>
       <p className="text-xs text-slate-500">
-        Отдельный эксперимент lab.json: <b>{selected}</b>. Результаты lab.json
-        показываются отдельно от исходного report.json: параметры, выборки и
-        пороги могут отличаться.
+        {report ? (
+          <>Отдельный эксперимент lab.json: <b>{selected}</b>. Результаты lab.json показываются отдельно от исходного report.json: параметры, выборки и пороги могут отличаться.</>
+        ) : (
+          <>Дополнительные модели, метрики и графики загружаются из отдельного lab.json.</>
+        )}
       </p>
+      {children}
       <LabDashboard
         key={`${task}-${selected}`}
         task={task}

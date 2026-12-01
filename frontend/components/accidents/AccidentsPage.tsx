@@ -296,7 +296,7 @@ export default function AccidentsPage() {
   const { report, error } = useReport<AccidentsReport>(REPORT_SLUGS.accidents);
   const [modelIdx, setModelIdx] = useState<number | null>(null);
 
-  if (error) return <div className="space-y-4"><ReportError message={error} /><ExtendedModelChoices/></div>;
+  if (error) return <div className="space-y-4"><ReportError message={error} /></div>;
   if (!report) return <ReportSkeleton />;
 
   const models = report.models;
@@ -339,8 +339,6 @@ export default function AccidentsPage() {
 
       <Card><SectionTitle>Что мы решаем</SectionTitle><p className="text-sm mt-2">Аварии уже произошли. По штату, координатам, времени, погоде и дорожным объектам модель оценивает влияние аварии на движение (S1–S4). Она не предсказывает, где произойдёт авария, и не оценивает опасность дорог. S4 означает максимальное влияние на движение, а не тяжесть травм.</p></Card>
       <ModelChips models={models} idx={idx} onSelect={setModelIdx} />
-      <ExtendedModelChoices active={model.name}/>
-
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="macro-F1" value={fmtNum(m.f1_macro, 4)} tone="text-emerald-500" hint="Средняя F1 по классам с равным весом" />
         <MetricTile label="weighted-F1" value={fmtNum(m.f1_weighted, 4)} hint="F1, взвешенная поддержкой классов" />
@@ -353,8 +351,6 @@ export default function AccidentsPage() {
         <MetricTile label="Верный класс среди двух" value={fmtPct(m.top2_accuracy)} hint="Истинный класс среди двух самых вероятных" />
         <MetricTile label="Средняя точность / полнота" value={`${fmtPct(m.precision_macro, 0)} / ${fmtPct(m.recall_macro, 0)}`} />
       </div>
-
-      <OriginalMetrics originalModel={model as unknown as Record<string,unknown>} name={model.name} values={{...m,weighted_macro_gap:gap}}/>
 
       <MacroWeightedCard models={models} />
 
@@ -385,7 +381,14 @@ export default function AccidentsPage() {
         ]}
         rules={n.rules}
       />
-      <OriginalExtraGraphs task="accident_severity" heading="US Accidents" name={model.name}/>
+      <OriginalExtraGraphs task="accident_severity" heading="US Accidents" name={model.name}>
+        <ExtendedModelChoices active={model.name}/>
+        <OriginalMetrics
+          originalModel={model as unknown as Record<string, unknown>}
+          name={model.name}
+          values={{ ...m, weighted_macro_gap: gap }}
+        />
+      </OriginalExtraGraphs>
     </div>
   );
 }
