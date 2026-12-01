@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { useMemo } from "react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -33,7 +33,7 @@ export default function IrisPage() {
 
   // По умолчанию выбираем модель с лучшим MCC (= models[0]),
   // а headline.best_model оставляем как запасной вариант.
-  const currentModelId = selectedModel["iris"] ?? models[0]?.id ?? report?.headline?.best_model;
+  const currentModelId = selectedModel["iris"] ?? report?.headline?.best_model ?? models[0]?.id;
   const currentModel = useMemo(
     () => report?.models?.find((m: any) => m.name === currentModelId) ?? report?.models?.[0],
     [report, currentModelId]
@@ -62,7 +62,7 @@ export default function IrisPage() {
   }
 
   const labels: string[] = report.meta?.classes ?? [];
-  const matrix: number[][] = currentModel?.full_confusion_matrix ?? currentModel?.confusion_matrix ?? [];
+  const matrix: number[][] = currentModel?.confusion_matrix ?? [];
 
   return (
     <div className="space-y-6">
@@ -85,10 +85,10 @@ export default function IrisPage() {
 
       <div className="grid lg:grid-cols-2 gap-5">
         <ConfusionMatrix labels={labels} matrix={matrix} />
-        <FeatureImportance data={iris.importance} />
+        <FeatureImportance data={(currentModel?.feature_importance ?? []).map((x: { name: string; value: number }) => ({ feature: x.name, importance: x.value }))} />
       </div>
 
-      <IrisLiveSimulator data={iris.points} />
+      <div className="space-y-2"><p className="text-xs text-slate-500">Исходный демонстрационный симулятор на точках Iris; не является инференсом выбранной модели. Для сравнения моделей используй расширенную лабораторию.</p><IrisLiveSimulator data={iris.points} /></div>
     </div>
   );
 }

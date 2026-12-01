@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Sprout, PlaneTakeoff, ShieldAlert, TrafficCone } from "lucide-react";
+import { Sprout, PlaneTakeoff, ShieldAlert, TrafficCone, BookOpen, Star } from "lucide-react";
+import { LabDashboard } from "@/components/classification/LabDashboard";
 import { cn } from "@/lib/utils";
 
 import IrisPage from "@/app/iris/page";
@@ -13,6 +14,8 @@ const TABS = [
   { id: "iris",      label: "Iris · 150 шт",                 sub: "Многоклассовая классификация",           icon: Sprout },
   { id: "intrusion", label: "Network Intrusion · 2.8 млн", sub: "Редкие атаки, экстремальный дисбаланс", icon: ShieldAlert },
   { id: "accidents", label: "US Accidents · 7.7 млн",     sub: "Многоклассовый дисбаланс, macro vs weighted", icon: TrafficCone },
+  { id: "arxiv", label: "arXiv · миллионы статей", sub: "Multilabel · Spark NLP", icon: BookOpen },
+  { id: "yelp", label: "Yelp Reviews · 6.99 млн", sub: "Ordinal · Spark NLP", icon: Star },
 ] as const;
 
 type TabId = typeof TABS[number]["id"];
@@ -28,6 +31,9 @@ const LEGACY: Record<string, TabId> = {
 
 export function ClassificationTabs() {
   const [active, setActive] = useState<TabId>("flights");
+  const [mode, setMode] = useState<"lab" | "original">("lab");
+  const taskMap = {flights:"flight_delays",iris:"iris",intrusion:"network_intrusion",accidents:"accident_severity",arxiv:"arxiv_multilabel",yelp:"yelp_reviews"};
+  const isNew = active === "arxiv" || active === "yelp";
 
   // Синхронизация с URL: ?tab=iris|flights|intrusion|accidents
   useEffect(() => {
@@ -43,11 +49,11 @@ export function ClassificationTabs() {
       <div>
         <h1 className="text-3xl font-black">Классификация</h1>
         <p className="text-slate-500 mt-2">
-          Четыре задачи из{" "}
+          Шесть задач из{" "}
           <code className="px-1.5 py-0.5 rounded bg-slate-500/10">
             artifacts/classification/
           </code>
-          {" "}· три из них посчитаны на Spark на реальных датасетах в миллионы строк
+          {" "}· пять Spark-сценариев · расширенные метрики, модели и графики
         </p>
       </div>
 
@@ -65,6 +71,7 @@ export function ClassificationTabs() {
               aria-current={isActive ? "page" : undefined}
               onClick={() => {
                 setActive(t.id);
+                setMode("lab");
                 if (typeof window !== "undefined") {
                   const url = new URL(window.location.href);
                   url.searchParams.set("tab", t.id);
@@ -103,12 +110,13 @@ export function ClassificationTabs() {
         })}
       </section>
 
-      <div>
+      {!isNew && <div className="flex gap-2 flex-wrap"><button className={cn("rounded-xl border px-3 py-2 text-xs font-semibold", mode === "lab" ? "border-primary-500/40 bg-primary-500/15 text-primary-500" : "border-border text-slate-500")} onClick={() => setMode("lab")}>Расширенная лаборатория</button><button className={cn("rounded-xl border px-3 py-2 text-xs font-semibold", mode === "original" ? "border-primary-500/40 bg-primary-500/15 text-primary-500" : "border-border text-slate-500")} onClick={() => setMode("original")}>Исходный обзор</button></div>}
+      {(mode === "lab" || isNew) ? <LabDashboard key={active} task={taskMap[active]} heading={TABS.find(t => t.id === active)!.label} /> : <div>
         {active === "iris"      && <IrisPage />}
         {active === "flights"   && <FlightDelaysPage />}
         {active === "intrusion" && <NetworkIntrusionPage />}
         {active === "accidents" && <AccidentSeverityPage />}
-      </div>
+      </div>}
     </div>
   );
 }
