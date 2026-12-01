@@ -136,7 +136,7 @@ export function ExtendedModelChoices({
               }`}
             >
               {model.name}
-              {model.name === state.report.best_model && (
+              {model.name === state.report?.best_model && (
                 <span className="ml-2 text-[10px] opacity-80">best · val</span>
               )}
             </button>
