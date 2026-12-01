@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Sprout, PlaneTakeoff, ShieldAlert, TrafficCone, BookOpen, Star } from "lucide-react";
+import { Sprout, PlaneTakeoff, ShieldAlert, TrafficCone, BookOpen, Star, GitBranch, BrainCircuit } from "lucide-react";
 import { ScenarioShell } from "@/components/classification/ScenarioShell";
 import { cn } from "@/lib/utils";
 
@@ -8,6 +8,8 @@ import IrisPage from "@/app/iris/page";
 import FlightDelaysPage from "@/app/flight-delays/page";
 import NetworkIntrusionPage from "@/app/network-intrusion/page";
 import AccidentSeverityPage from "@/app/accident-severity/page";
+import HierarchicalPage from "@/components/classification/HierarchicalPage";
+import FuzzyPage from "@/components/classification/FuzzyPage";
 
 const TABS = [
   { id: "flights",   label: "Flight Delays · 5.8 млн",    sub: "Бинарная классификация",            icon: PlaneTakeoff },
@@ -16,6 +18,8 @@ const TABS = [
   { id: "accidents", label: "US Accidents · 7.7 млн",     sub: "Многоклассовый дисбаланс, macro vs weighted", icon: TrafficCone },
   { id: "arxiv", label: "arXiv · миллионы статей", sub: "Multilabel · Spark NLP", icon: BookOpen },
   { id: "yelp", label: "Yelp Reviews · 6.99 млн", sub: "Ordinal · Spark NLP", icon: Star },
+  { id: "hierarchical", label: "Amazon Taxonomy · ~1.6 млн", sub: "Hierarchical · Spark ML", icon: GitBranch },
+  { id: "fuzzy", label: "HIGGS · 11 млн", sub: "Fuzzy · степени принадлежности · Spark ML", icon: BrainCircuit },
 ] as const;
 
 type TabId = typeof TABS[number]["id"];
@@ -48,11 +52,11 @@ export function ClassificationTabs() {
       <div>
         <h1 className="text-3xl font-black">Классификация</h1>
         <p className="text-slate-500 mt-2">
-          Шесть задач из{" "}
+          Восемь задач из{" "}
           <code className="px-1.5 py-0.5 rounded bg-slate-500/10">
             artifacts/classification/
           </code>
-          {" "}· пять Spark-сценариев · расширенные метрики, модели и графики
+          {" "}· семь Spark-сценариев · расширенные метрики, модели и графики
         </p>
       </div>
 
@@ -115,6 +119,8 @@ export function ClassificationTabs() {
         {active === "accidents" && <AccidentSeverityPage />}
         {active === "arxiv" && <ScenarioShell task="arxiv_multilabel" heading="arXiv · multilabel" />}
         {active === "yelp" && <ScenarioShell task="yelp_reviews" heading="Yelp Reviews · ordinal" />}
+        {active === "hierarchical" && <HierarchicalPage />}
+        {active === "fuzzy" && <FuzzyPage />}
       </div>
     </div>
   );
