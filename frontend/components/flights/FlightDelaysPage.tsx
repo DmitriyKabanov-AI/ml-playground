@@ -364,7 +364,7 @@ export default function FlightDelaysPage() {
       </div>
 
       <ModelChips models={models} idx={idx} onSelect={select} />
-      <ExtendedModelChoices/>
+      <ExtendedModelChoices active={model.name}/>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <MetricTile label="Sensitivity" value={fmtPct(m.sensitivity)} tone="text-emerald-500" sub="TP / (TP + FN) · доля пойманных задержек" hint="Sensitivity = Recall = TPR" />

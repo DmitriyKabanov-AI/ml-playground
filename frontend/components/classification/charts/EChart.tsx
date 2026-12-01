@@ -5,7 +5,7 @@ import type { EChartsType } from "echarts/core";
 import { useAppStore } from "@/lib/store";
 
 // A type-only import above does not load the chart engine. The shared promise
-// starts ONLY when an opened chart mounts; it is reused by all charts.
+// starts when a chart approaches the viewport; it is reused by all charts.
 let engine: Promise<typeof import("./engine")> | undefined;
 function loadEngine(){return engine??=(import("./engine").catch(error=>{engine=undefined;throw error;}));}
 export function EChart({option,height=300,label="График",className=""}:{option:EChartsOption;height?:number;label?:string;className?:string}) {

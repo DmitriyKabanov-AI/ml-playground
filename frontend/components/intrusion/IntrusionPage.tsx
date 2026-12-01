@@ -178,7 +178,7 @@ export default function IntrusionPage() {
       </div>
 
       <ModelChips models={models} idx={idx} onSelect={select} />
-      <ExtendedModelChoices/>
+      <ExtendedModelChoices active={model.name}/>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="MCC" value={fmtNum(d.mcc, 4)} tone="text-emerald-500" hint="Использует все четыре клетки confusion matrix" />

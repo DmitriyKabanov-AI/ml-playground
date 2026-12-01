@@ -1,8 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Sprout, PlaneTakeoff, ShieldAlert, TrafficCone, BookOpen, Star } from "lucide-react";
-import ArxivPage from "@/app/arxiv/page";
-import YelpPage from "@/app/yelp-reviews/page";
+import { ScenarioShell } from "@/components/classification/ScenarioShell";
 import { cn } from "@/lib/utils";
 
 import IrisPage from "@/app/iris/page";
@@ -114,8 +113,8 @@ export function ClassificationTabs() {
         {active === "flights" && <FlightDelaysPage />}
         {active === "intrusion" && <NetworkIntrusionPage />}
         {active === "accidents" && <AccidentSeverityPage />}
-        {active === "arxiv" && <ArxivPage />}
-        {active === "yelp" && <YelpPage />}
+        {active === "arxiv" && <ScenarioShell task="arxiv_multilabel" heading="arXiv · multilabel" />}
+        {active === "yelp" && <ScenarioShell task="yelp_reviews" heading="Yelp Reviews · ordinal" />}
       </div>
     </div>
   );

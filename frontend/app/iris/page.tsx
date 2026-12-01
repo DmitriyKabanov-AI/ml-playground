@@ -50,7 +50,7 @@ function IrisOriginal() {
         <p className="text-rose-500">
           Ошибка загрузки артефакта: {rErr ?? iErr}
         </p>
-        <ExtendedModelChoices/>
+        <ExtendedModelChoices active={currentModel?.name ?? undefined}/>
       </Card>
     );
   }
@@ -85,7 +85,7 @@ function IrisOriginal() {
         onSelect={(id) => setSelectedModel("iris", id)}
       />
 
-      <ExtendedModelChoices/>
+      <ExtendedModelChoices active={currentModel?.name ?? undefined}/>
       <MetricsGrid metrics={metrics} />
       <OriginalMetrics originalModel={currentModel} name={currentModel?.name??""} values={{...currentModel?.metrics,...metrics}}/>
 
