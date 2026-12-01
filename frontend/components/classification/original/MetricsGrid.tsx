@@ -2,7 +2,6 @@
 import { Card } from "@/components/ui/Card";
 import { pct, num } from "@/lib/utils";
 import { motion } from "framer-motion";
-import { MetricRows } from "@/components/classification/MetricRows";
 
 const LABELS: Record<string, string> = {
   accuracy: "Accuracy",
@@ -28,7 +27,7 @@ export function MetricsGrid({ metrics }: { metrics: Record<string, number | unde
     .filter(([, v]) => v != null);
   if (!entries.length) return null;
   return (
-    <MetricRows>
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
       {entries.map(([k, v], i) => (
         <motion.div key={k} initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: i * 0.02 }}>
           <Card className="p-3.5">
@@ -39,6 +38,6 @@ export function MetricsGrid({ metrics }: { metrics: Record<string, number | unde
           </Card>
         </motion.div>
       ))}
-    </MetricRows>
+    </div>
   );
 }

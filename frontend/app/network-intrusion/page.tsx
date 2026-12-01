@@ -1,2 +1,6 @@
-import { LabDashboard } from "@/components/classification/LabDashboard";
-export default function Page() { return <LabDashboard task="network_intrusion" heading="Network Intrusion" />; }
+"use client";
+import IntrusionPage from "@/components/intrusion/IntrusionPage";
+
+export default function Page() {
+  return <IntrusionPage />;
+}

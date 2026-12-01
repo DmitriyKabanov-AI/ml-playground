@@ -2,7 +2,7 @@
 import { Card, CardTitle } from "@/components/ui/Card";
 import { EChart } from "@/components/classification/charts/EChart";
 import { base, axis } from "@/components/classification/charts/options";
-import { Disclosure } from "@/components/classification/Disclosure";
+import { LazyPlot } from "@/components/classification/charts/LazyPlot";
 import { useState } from "react";
 import { IrisPoint } from "@/lib/data/iris";
 
@@ -73,12 +73,12 @@ export function IrisScatterMap({
           </select>
         </div>
       </div>
-      <div className="mt-3"><Disclosure title="Карта образцов" description="Факт, ошибки и текущая точка" render={()=> <EChart label="Карта ирисов" height={350} option={{...base,
+      <LazyPlot render={()=> <EChart label="Карта ирисов" height={350} option={{...base,
         xAxis:{...axis,type:"value",name:LABELS[xAxis],nameLocation:"middle",nameGap:24,scale:true},
         yAxis:{...axis,type:"value",name:LABELS[yAxis],scale:true},
         tooltip:{trigger:"item",confine:true,renderMode:"richText"},legend:{show:false},
         series:[...Object.entries(COLORS).map(([cls,color])=>({name:cls,type:"scatter" as const,symbolSize:9,itemStyle:{color,opacity:.85},data:data.filter(p=>p.actual===cls).map(p=>({value:[p[xAxis],p[yAxis]],itemStyle:{borderColor:p.actual===p.predicted?color:"#fff",borderWidth:p.actual===p.predicted?0:2}}))})),...(current?[{name:"Текущий образец",type:"scatter" as const,symbolSize:17,itemStyle:{color:"#fbbf24",borderColor:"#fff",borderWidth:2},data:[[current[xAxis],current[yAxis]]],z:5}]:[])]
-      }}/>} /></div>
+      }}/>} />
       <div className="flex gap-4 mt-2 text-xs">
         {Object.entries(COLORS).map(([cls, color]) => (
           <div key={cls} className="flex items-center gap-1.5">

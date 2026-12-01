@@ -15,7 +15,7 @@ type Node=ReactElement<Spec>;
 function nodes(children:ReactNode):Node[]{return Children.toArray(children).flatMap(c=>!isValidElement<Spec>(c)?[]:c.type===Fragment?nodes(c.props.children):[c]);}
 const propsOf=(list:Node[],kind:unknown)=>list.find(n=>n.type===kind)?.props??{};
 const toNum=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?v:null;
-function rangeValue(v:any,edge:"min"|"max"){return typeof v==="number"?v:typeof v==="function"?(e:{min:number;max:number})=>v(e[edge]):undefined;}
+function rangeValue(v:any,edge:"min"|"max"){return typeof v==="number"||v==="dataMin"||v==="dataMax"?v:typeof v==="function"?(e:{min:number;max:number})=>v(e[edge]):undefined;}
 function makeAxis(p:Spec,category:boolean,data:any[],inverse=false){
  const tickFormatter=p.tickFormatter;
  return {...axis,type:category?"category":p.scale==="log"?"log":"value",...(category?{data:data.map(r=>String(r[p.dataKey]??"")),inverse}:{}),show:!p.hide,min:category?undefined:rangeValue(p.domain?.[0],"min"),max:category?undefined:rangeValue(p.domain?.[1],"max"),name:p.label?.value??p.name??undefined,nameLocation:"middle",nameGap:28,axisLabel:{...axis.axisLabel,fontSize:p.tick?.fontSize??10,rotate:typeof p.angle==="number"?-p.angle:0,interval:category&&p.interval===0?0:undefined,formatter:tickFormatter?((v:any)=>String(tickFormatter(v))):p.unit?((v:any)=>`${v}${p.unit}`):undefined},scale:p.domain===undefined&&!category&&p.type==="number"};

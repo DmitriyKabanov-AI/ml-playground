@@ -5,7 +5,6 @@ import {
   LineChart, Line, CartesianGrid,
 } from "@/components/classification/charts/ScenarioCharts";
 import { Card } from "@/components/ui/Card";
-import { MetricRows } from "@/components/classification/MetricRows";
 import { Badge } from "@/components/ui/Badge";
 import {
   HeroCard, MetricTile, ModelChips, NarrativeCard, SparkRunCard, ImportanceCard,
@@ -364,7 +363,7 @@ export default function FlightDelaysPage() {
 
       <ModelChips models={models} idx={idx} onSelect={select} />
 
-      <MetricRows columns="grid-cols-2 sm:grid-cols-3">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <MetricTile label="Sensitivity" value={fmtPct(m.sensitivity)} tone="text-emerald-500" sub="TP / (TP + FN) · доля пойманных задержек" hint="Sensitivity = Recall = TPR" />
         <MetricTile label="Precision" value={fmtPct(m.precision)} sub="TP / (TP + FP) · доля верных тревог" hint="Precision = PPV" />
         <MetricTile label="AP" value={fmtNum(getAp(model), 4)} sub="Формула: ∑ (Rₙ − Rₙ₋₁) · Pₙ" hint="Площадь под PR-кривой (Average Precision). Оценивает качество ранжирования независимо от порога" />
@@ -377,7 +376,7 @@ export default function FlightDelaysPage() {
         <MetricTile label="Brier Skill Score" value={fmtNum(bss, 3)} tone={isNum(bss) && bss > 0 ? "text-emerald-500" : "text-rose-500"} sub="1 − Brier / no-skill · выше лучше, > 0 — лучше константы prevalence" hint="Не зависит от порога; 1 — идеально, 0 — как предсказание prevalence" />
         <MetricTile label="F0.5 · вовремя" value={fmtNum(m.f05Neg)} sub="Отрицательный сценарий: «вовремя» — целевой класс · вес NPV выше Specificity" hint="β = 0.5, precision = NPV, recall = Specificity" />
         <MetricTile label="F2.0 · вовремя" value={fmtNum(m.f2Neg)} sub="Отрицательный сценарий: «вовремя» — целевой класс · вес Specificity выше NPV" hint="β = 2, precision = NPV, recall = Specificity" />
-      </MetricRows>
+      </div>
       <p className="text-[11px] text-slate-500 -mt-3">
         Sensitivity, Specificity, Precision, NPV, MCC и F0.5 / F2.0 (для «задержки» и «вовремя») — при пороге {(thr ?? model.threshold).toFixed(3)}; AP, Brier Score и Brier Skill Score от порога не зависят.
       </p>

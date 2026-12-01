@@ -4,7 +4,6 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
 } from "@/components/classification/charts/ScenarioCharts";
 import { Card } from "@/components/ui/Card";
-import { MetricRows } from "@/components/classification/MetricRows";
 import { Badge } from "@/components/ui/Badge";
 import {
   HeroCard, MetricTile, ModelChips, NarrativeCard, SparkRunCard, ImportanceCard,
@@ -178,7 +177,7 @@ export default function IntrusionPage() {
 
       <ModelChips models={models} idx={idx} onSelect={select} />
 
-      <MetricRows columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="MCC" value={fmtNum(d.mcc, 4)} tone="text-emerald-500" hint="Использует все четыре клетки confusion matrix" />
         <MetricTile label="PR-AUC" value={fmtNum(model.pr_auc, 4)} hint="Площадь под precision–recall; baseline = prevalence" />
         <MetricTile label="Recall (редкие)" value={fmtPct(d.recall)} />
@@ -189,7 +188,7 @@ export default function IntrusionPage() {
         <MetricTile label="ROC-AUC" value={fmtNum(model.roc_auc, 4)} tone="text-slate-500" hint="Раздут числом верно отпущенных потоков" />
         <MetricTile label="Accuracy" value={fmtPct(d.accuracy, 3)} tone="text-slate-500" hint="Почти не отличает baseline от модели" />
         <MetricTile label="FP / FN" value={`${fmtInt(counts.fp)} / ${fmtInt(counts.fn)}`} />
-      </MetricRows>
+      </div>
 
       <div className="grid lg:grid-cols-2 gap-5">
         <IntrusionThresholdPanel model={model} thr={thr} onThr={setThr} counts={counts} />

@@ -1,16 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useState, lazy, Suspense } from "react";
+import { LazyPlot } from "@/components/classification/charts/LazyPlot";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend, CartesianGrid,
   LineChart, Line,
 } from "@/components/classification/charts/ScenarioCharts";
 import { Card } from "@/components/ui/Card";
-import { MetricRows } from "@/components/classification/MetricRows";
 import { Badge } from "@/components/ui/Badge";
 import type { MapData } from "./AccidentGeoMap";
-import { lazy, Suspense } from "react";
-import { Disclosure } from "@/components/classification/Disclosure";
-const AccidentGeoMap=lazy(()=>import("./AccidentGeoMap"));
+const AccidentGeoMap = lazy(() => import("./AccidentGeoMap"));
 import {
   HeroCard, MetricTile, ModelChips, NarrativeCard, SparkRunCard, ImportanceCard,
   SectionTitle, ReportError, ReportSkeleton,
@@ -179,7 +177,7 @@ function ConfusionCard({ model, classes }: { model: MulticlassModel; classes: st
 function AccidentMap({ meta }: { meta?: MapData }) {
   return <Card>
     <SectionTitle>Карта аварий США по реальной тяжести</SectionTitle>
-    {meta ? <><p className="text-xs text-slate-500 mt-2">Показаны реальные аварии из всей тестовой части, по их фактическому классу S1–S4. Ответ модели ({meta.model}) доступен в карточке аварии; он не влияет на цвет метки.</p><AccidentGeoMap meta={meta} /></> : <p className="mt-3 text-sm text-slate-500">Для полной карты необходимо выполнить обновлённый ноутбук 04_accident_severity_multiclass.ipynb.</p>}
+    {meta ? <><p className="text-xs text-slate-500 mt-2">Показаны реальные аварии из всей тестовой части, по их фактическому классу S1–S4. Ответ модели ({meta.model}) доступен в карточке аварии; он не влияет на цвет метки.</p><LazyPlot label="карту" render={() => <Suspense fallback={<p className="text-xs text-slate-500">Загрузка карты…</p>}><AccidentGeoMap meta={meta} /></Suspense>} /></> : <p className="mt-3 text-sm text-slate-500">Для полной карты необходимо выполнить обновлённый ноутбук 04_accident_severity_multiclass.ipynb.</p>}
   </Card>;
 }
 
@@ -340,7 +338,7 @@ export default function AccidentsPage() {
       <Card><SectionTitle>Что мы решаем</SectionTitle><p className="text-sm mt-2">Аварии уже произошли. По штату, координатам, времени, погоде и дорожным объектам модель оценивает влияние аварии на движение (S1–S4). Она не предсказывает, где произойдёт авария, и не оценивает опасность дорог. S4 означает максимальное влияние на движение, а не тяжесть травм.</p></Card>
       <ModelChips models={models} idx={idx} onSelect={setModelIdx} />
 
-      <MetricRows columns="grid-cols-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="macro-F1" value={fmtNum(m.f1_macro, 4)} tone="text-emerald-500" hint="Средняя F1 по классам с равным весом" />
         <MetricTile label="weighted-F1" value={fmtNum(m.f1_weighted, 4)} hint="F1, взвешенная поддержкой классов" />
         <MetricTile label="Разрыв w − m" value={fmtNum(gap, 3)} tone={gap > 0.05 ? "text-amber-500" : ""} hint="Чем больше, тем сильнее усреднение прячет редкие классы" />
@@ -351,7 +349,7 @@ export default function AccidentsPage() {
         <MetricTile label="Квадр. κ" value={fmtNum(m.qwk, 3)} hint="Учитывает порядок классов" />
         <MetricTile label="Верный класс среди двух" value={fmtPct(m.top2_accuracy)} hint="Истинный класс среди двух самых вероятных" />
         <MetricTile label="Средняя точность / полнота" value={`${fmtPct(m.precision_macro, 0)} / ${fmtPct(m.recall_macro, 0)}`} />
-      </MetricRows>
+      </div>
 
       <MacroWeightedCard models={models} />
 
@@ -360,7 +358,7 @@ export default function AccidentsPage() {
         <ConfusionCard model={model} classes={classes} />
       </div>
 
-      <Disclosure title="Интерактивная карта ДТП" description="Загрузка геоданных только после открытия" render={()=> <Suspense fallback={<p className="text-xs text-slate-500">Загрузка карты…</p>}><AccidentMap meta={(report as AccidentsReport & { map_data?: MapData }).map_data} /></Suspense>}/>
+      <AccidentMap meta={(report as AccidentsReport & { map_data?: MapData }).map_data} />
       <EdaBlock eda={report.eda} classes={classes} />
 
       <div className="grid lg:grid-cols-2 gap-5">

@@ -4,6 +4,10 @@ import { Sprout, PlaneTakeoff, ShieldAlert, TrafficCone, BookOpen, Star } from "
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import { cn } from "@/lib/utils";
 
+import IrisPage from "@/app/iris/page";
+import FlightDelaysPage from "@/app/flight-delays/page";
+import NetworkIntrusionPage from "@/app/network-intrusion/page";
+import AccidentSeverityPage from "@/app/accident-severity/page";
 
 const TABS = [
   { id: "flights",   label: "Flight Delays · 5.8 млн",    sub: "Бинарная классификация",            icon: PlaneTakeoff },
@@ -30,7 +34,9 @@ const LEGACY: Record<string, TabId> = {
 
 export function ClassificationTabs() {
   const [active, setActive] = useState<TabId>("flights");
+  const [mode, setMode] = useState<"lab" | "original">("original");
   const taskMap = {flights:"flight_delays",iris:"iris",intrusion:"network_intrusion",accidents:"accident_severity",arxiv:"arxiv_multilabel",yelp:"yelp_reviews"};
+  const isNew = active === "arxiv" || active === "yelp";
 
   // Синхронизация с URL: ?tab=iris|flights|intrusion|accidents
   useEffect(() => {
@@ -68,6 +74,7 @@ export function ClassificationTabs() {
               aria-current={isActive ? "page" : undefined}
               onClick={() => {
                 setActive(t.id);
+                setMode("original");
                 if (typeof window !== "undefined") {
                   const url = new URL(window.location.href);
                   url.searchParams.set("tab", t.id);
@@ -106,7 +113,13 @@ export function ClassificationTabs() {
         })}
       </section>
 
-      <LabDashboard key={active} task={taskMap[active]} heading={TABS.find(t => t.id === active)!.label} />
+      {!isNew && <div className="flex gap-2 flex-wrap"><button className={cn("rounded-xl border px-3 py-2 text-xs font-semibold", mode === "lab" ? "border-primary-500/40 bg-primary-500/15 text-primary-500" : "border-border text-slate-500")} onClick={() => setMode("lab")}>Расширенная лаборатория</button><button className={cn("rounded-xl border px-3 py-2 text-xs font-semibold", mode === "original" ? "border-primary-500/40 bg-primary-500/15 text-primary-500" : "border-border text-slate-500")} onClick={() => setMode("original")}>Исходный обзор</button></div>}
+      {(mode === "lab" || isNew) ? <LabDashboard key={active} task={taskMap[active]} heading={TABS.find(t => t.id === active)!.label} /> : <div>
+        {active === "iris"      && <IrisPage />}
+        {active === "flights"   && <FlightDelaysPage />}
+        {active === "intrusion" && <NetworkIntrusionPage />}
+        {active === "accidents" && <AccidentSeverityPage />}
+      </div>}
     </div>
   );
 }
