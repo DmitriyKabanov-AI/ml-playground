@@ -1,27 +1,45 @@
-# Secrets must never be copied into Docker images.
+# Secrets must never be copied into Docker build contexts.
 .env
 .env.*
 !.env.example
 config/
 
+# Large runtime data: mounted into containers through volumes.
+data/
+artifacts/
+models/
+spark-state/
+notebooks/
+
+# Dataset download/cache directories (including nested locations).
+**/spark_cache/
+**/kagglehub/
+.cache/
+**/.cache/
+
 # Local trash, tests and generated state.
 .Trash-0/
 tets/
 tests/
-spark-state/
+**/.ipynb_checkpoints/
 
 # Python caches and virtual environments.
 **/__pycache__/
 **/*.py[cod]
-**/.ipynb_checkpoints/
+**/.pytest_cache/
+**/.mypy_cache/
+**/.ruff_cache/
 .venv/
 venv/
 
 # Frontend dependencies and generated build output.
 node_modules/
-frontend/node_modules/
+**/node_modules/
 frontend/.next/
 frontend/out/
+**/dist/
 
-# Git metadata.
+# Git metadata and OS noise.
 .git/
+.DS_Store
+**/.DS_Store

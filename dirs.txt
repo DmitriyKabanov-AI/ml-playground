@@ -1,7 +1,5 @@
 ﻿C:\Users\Anastasia\Desktop\GitHub\ml-playground>
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\.Trash-0
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\artifacts
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\config
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\data
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\db
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend
@@ -10,9 +8,6 @@ C:\Users\Anastasia\Desktop\GitHub\ml-playground\notebooks
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\scripts
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\spark
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\spark-state
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\tests
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\.Trash-0\files
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\.Trash-0\info
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\artifacts\classification
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\artifacts\forecasting
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\artifacts\regression
@@ -1656,8 +1651,4 @@ C:\Users\Anastasia\Desktop\GitHub\ml-playground\models\regression\walmart
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\notebooks\classification
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\notebooks\forecasting
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\notebooks\regression
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\notebooks\classification\.ipynb_checkpoints
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\notebooks\forecasting\.ipynb_checkpoints
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\notebooks\regression\.ipynb_checkpoints
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\spark-state\events
-C:\Users\Anastasia\Desktop\GitHub\ml-playground\tests\classification

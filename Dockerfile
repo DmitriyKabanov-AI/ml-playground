@@ -59,7 +59,8 @@ RUN pip install --no-cache-dir \
         --force-reinstall --no-deps \
         "torch==2.14.1+cpu"
 
-COPY . .
+# Код проекта и данные подключаются к Jupyter через volume .:/app.
+# Не копируем весь репозиторий в образ: это исключает датасеты и кэши из слоя сборки.
 
 EXPOSE 8888
 
