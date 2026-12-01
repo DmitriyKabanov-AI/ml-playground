@@ -22,20 +22,20 @@ import FuzzyPage from "@/components/classification/FuzzyPage";
 
 const TABS = [
   // Бинарная классификация
-  { id: "flights", label: "Flight Delays · 5.8 млн", sub: "Бинарная классификация", icon: PlaneTakeoff },
-  { id: "intrusion", label: "Network Intrusion · 2.8 млн", sub: "Бинарная классификация", icon: ShieldAlert },
+  { id: "flights", label: "Flight Delays · 5.8 млн", sub: "Бинарная · прогноз задержки рейса", icon: PlaneTakeoff },
+  { id: "intrusion", label: "Network Intrusion · 2.8 млн", sub: "Бинарная · редкие атаки, сильный дисбаланс", icon: ShieldAlert },
 
   // Многоклассовая классификация
-  { id: "iris", label: "Iris · 150 шт", sub: "Многоклассовая классификация", icon: Sprout },
-  { id: "accidents", label: "US Accidents · 7.7 млн", sub: "Многоклассовая классификация", icon: TrafficCone },
+  { id: "iris", label: "Iris · 150 шт", sub: "Многоклассовая · 3 вида ирисов", icon: Sprout },
+  { id: "accidents", label: "US Accidents · 7.7 млн", sub: "Многоклассовая · дисбаланс классов", icon: TrafficCone },
 
   // Многометочная, порядковая и иерархическая классификация
-  { id: "arxiv", label: "arXiv · миллионы статей", sub: "Многометочная классификация", icon: BookOpen },
-  { id: "yelp", label: "Yelp Reviews · 6.99 млн", sub: "Порядковая классификация", icon: Star },
-  { id: "hierarchical", label: "Amazon Taxonomy · ~1.6 млн", sub: "Иерархическая классификация", icon: GitBranch },
+  { id: "arxiv", label: "arXiv · миллионы статей", sub: "Многометочная · несколько тегов на статью", icon: BookOpen },
+  { id: "yelp", label: "Yelp Reviews · 6.99 млн", sub: "Порядковая · рейтинг 1–5 звёзд", icon: Star },
+  { id: "hierarchical", label: "Amazon Taxonomy · ~1.6 млн", sub: "Иерархическая · дерево категорий", icon: GitBranch },
 
   // Дополнительный тип
-  { id: "fuzzy", label: "HIGGS · 11 млн", sub: "Нечёткая классификация", icon: BrainCircuit },
+  { id: "fuzzy", label: "HIGGS · 11 млн", sub: "Нечёткая · степень принадлежности", icon: BrainCircuit },
 ] as const;
 
 type TabId = typeof TABS[number]["id"];
@@ -79,7 +79,7 @@ export function ClassificationTabs() {
 
       <section
         aria-label="Раздел классификации"
-        className="flex flex-wrap gap-2 w-fit max-w-full p-1.5 rounded-2xl border border-border bg-slate-500/5"
+        className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4"
       >
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -99,29 +99,29 @@ export function ClassificationTabs() {
                 }
               }}
               className={cn(
-                "flex items-center gap-3 px-3.5 py-2.5 rounded-xl border min-w-[205px] text-left transition-all",
+                "flex min-w-0 w-full items-center gap-2 rounded-xl border px-2.5 py-2.5 text-left transition-all",
                 isActive
                   ? "border-primary-500/30 bg-gradient-to-br from-primary-500/15 to-violet-500/10 shadow-[inset_0_0_0_1px_rgba(99,102,241,0.35)]"
-                  : "border-transparent hover:bg-slate-500/5"
+                  : "border-border bg-slate-500/[0.025] hover:bg-slate-500/[0.07]"
               )}
             >
               <Icon
-                size={17}
+                size={16}
                 className={cn(
                   "shrink-0",
                   isActive ? "text-primary-500" : "text-slate-500"
                 )}
               />
-              <span className="flex flex-col min-w-0">
+              <span className="flex min-w-0 flex-1 flex-col">
                 <span
                   className={cn(
-                    "text-[11px] font-semibold truncate leading-tight",
-                    isActive ? "text-slate-900 dark:text-white" : "text-slate-500"
+                    "text-[10px] font-semibold leading-tight",
+                    isActive ? "text-slate-900 dark:text-white" : "text-slate-600 dark:text-slate-300"
                   )}
                 >
                   {t.label}
                 </span>
-                <span className="text-[10px] text-slate-500 truncate leading-tight mt-0.5">
+                <span className="mt-1 text-[9px] leading-snug text-slate-500">
                   {t.sub}
                 </span>
               </span>
