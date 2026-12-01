@@ -10,14 +10,15 @@ import { base, axis, format, palette } from "./options";
 
 type Spec = {children?:ReactNode;formatter?:(...args:any[])=>any;labelFormatter?:(value:any)=>any;tickFormatter?:(value:any)=>any;shape?:any;[name:string]:any};
 function marker(name:string){const Marker=(_props:Spec)=>null;Marker.displayName=name;return Marker;}
-export const BarChart=marker("BarChart"),LineChart=marker("LineChart"),ScatterChart=marker("ScatterChart"),Bar=marker("Bar"),Line=marker("Line"),Scatter=marker("Scatter"),XAxis=marker("XAxis"),YAxis=marker("YAxis"),ZAxis=marker("ZAxis"),CartesianGrid=marker("CartesianGrid"),Tooltip=marker("Tooltip"),Legend=marker("Legend"),Cell=marker("Cell"),ReferenceLine=marker("ReferenceLine"),LabelList=marker("LabelList");
+export const BarChart=marker("BarChart"),LineChart=marker("LineChart"),ScatterChart=marker("ScatterChart"),Bar=marker("Bar"),Line=marker("Line"),Scatter=marker("Scatter"),XAxis=marker("XAxis"),YAxis=marker("YAxis"),ZAxis=marker("ZAxis"),CartesianGrid=marker("CartesianGrid"),Tooltip=marker("Tooltip"),Legend=marker("Legend"),Cell=marker("Cell"),ReferenceLine=marker("ReferenceLine"),ReferenceDot=marker("ReferenceDot"),LabelList=marker("LabelList");
 type Node=ReactElement<Spec>;
 function nodes(children:ReactNode):Node[]{return Children.toArray(children).flatMap(c=>!isValidElement<Spec>(c)?[]:c.type===Fragment?nodes(c.props.children):[c]);}
 const propsOf=(list:Node[],kind:unknown)=>list.find(n=>n.type===kind)?.props??{};
 const toNum=(v:unknown)=>typeof v==="number"&&Number.isFinite(v)?v:null;
 function rangeValue(v:any,edge:"min"|"max"){return typeof v==="number"?v:typeof v==="function"?(e:{min:number;max:number})=>v(e[edge]):undefined;}
 function makeAxis(p:Spec,category:boolean,data:any[],inverse=false){
- return {...axis,type:category?"category":p.scale==="log"?"log":"value",...(category?{data:data.map(r=>String(r[p.dataKey]??"")),inverse}:{}),show:!p.hide,min:category?undefined:rangeValue(p.domain?.[0],"min"),max:category?undefined:rangeValue(p.domain?.[1],"max"),name:p.label?.value??p.name??undefined,nameLocation:"middle",nameGap:28,axisLabel:{...axis.axisLabel,fontSize:p.tick?.fontSize??10,rotate:typeof p.angle==="number"?-p.angle:0,interval:category&&p.interval===0?0:undefined,formatter:p.tickFormatter?((v:any)=>String(p.tickFormatter(v))):p.unit?((v:any)=>`${v}${p.unit}`):undefined},scale:p.domain===undefined&&!category&&p.type==="number"};
+ const tickFormatter=p.tickFormatter;
+ return {...axis,type:category?"category":p.scale==="log"?"log":"value",...(category?{data:data.map(r=>String(r[p.dataKey]??"")),inverse}:{}),show:!p.hide,min:category?undefined:rangeValue(p.domain?.[0],"min"),max:category?undefined:rangeValue(p.domain?.[1],"max"),name:p.label?.value??p.name??undefined,nameLocation:"middle",nameGap:28,axisLabel:{...axis.axisLabel,fontSize:p.tick?.fontSize??10,rotate:typeof p.angle==="number"?-p.angle:0,interval:category&&p.interval===0?0:undefined,formatter:tickFormatter?((v:any)=>String(tickFormatter(v))):p.unit?((v:any)=>`${v}${p.unit}`):undefined},scale:p.domain===undefined&&!category&&p.type==="number"};
 }
 export function buildScenarioOption(node:Node):EChartsOption{
  const p=node.props, list=nodes(p.children), data:Array<Record<string,any>>=p.data??[];
@@ -38,6 +39,17 @@ export function buildScenarioOption(node:Node):EChartsOption{
   if(Array.isArray(r.segment))return [[{coord:[r.segment[0].x,r.segment[0].y],...style},{coord:[r.segment[1].x,r.segment[1].y]}]];
   return [{...(r.x!==undefined?{xAxis:r.x}:{yAxis:r.y}),...style}];
  })};}
+ // Native ECharts markPoint preserves the selected PR operating point and
+ // F-beta optima, including their coordinates, colors and border styling.
+ const dots=list.filter(n=>n.type===ReferenceDot).map(n=>n.props)
+  .filter(r=>(typeof r.x==="number"&&Number.isFinite(r.x)||typeof r.x==="string")&&
+             (typeof r.y==="number"&&Number.isFinite(r.y)||typeof r.y==="string"));
+ if(series.length&&dots.length){
+  series[0].markPoint={silent:true,symbol:"circle",label:{show:false},data:dots.map(r=>({
+   coord:[r.x,r.y],symbolSize:typeof r.r==="number"&&Number.isFinite(r.r)?Math.max(1,2*r.r):10,
+   itemStyle:{color:r.fill??"#6366f1",borderColor:r.stroke??"#ffffff",borderWidth:r.strokeWidth??1.5}
+  }))};
+ }
  const showLegend=list.some(n=>n.type===Legend), hasNumericBoth=!xCategory&&!yCategory;
  // Plain richText tooltips prevent HTML injection from external datasets.
  const formatter=(params:any)=>{
