@@ -105,7 +105,6 @@ ps-output.txt
 # ---------- .txt ----------
 # Все .txt игнорируются (случайные дампы проекта),
 # кроме трёх важных файлов:
-*.txt
 !requirements.txt
 !data/weather/LICENSE.txt
 !data/weather/README.txt
