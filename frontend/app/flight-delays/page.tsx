@@ -1,6 +1,2 @@
-"use client";
-import FlightDelaysPage from "@/components/flights/FlightDelaysPage";
-
-export default function Page() {
-  return <FlightDelaysPage />;
-}
+import { LabDashboard } from "@/components/classification/LabDashboard";
+export default function Page() { return <LabDashboard task="flight_delays" heading="Flight Delays" />; }

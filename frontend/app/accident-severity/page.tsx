@@ -1,6 +1,2 @@
-"use client";
-import AccidentsPage from "@/components/accidents/AccidentsPage";
-
-export default function Page() {
-  return <AccidentsPage />;
-}
+import { LabDashboard } from "@/components/classification/LabDashboard";
+export default function Page() { return <LabDashboard task="accident_severity" heading="US Accidents" />; }

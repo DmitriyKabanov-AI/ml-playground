@@ -1,9 +1,8 @@
-﻿"use client";
+"use client";
 import { Card, CardTitle } from "@/components/ui/Card";
-import {
-  ScatterChart, Scatter, XAxis, YAxis, ZAxis,
-  Tooltip, ResponsiveContainer, CartesianGrid,
-} from "recharts";
+import { EChart } from "@/components/classification/charts/EChart";
+import { base, axis } from "@/components/classification/charts/options";
+import { Disclosure } from "@/components/classification/Disclosure";
 import { useState } from "react";
 import { IrisPoint } from "@/lib/data/iris";
 
@@ -74,54 +73,12 @@ export function IrisScatterMap({
           </select>
         </div>
       </div>
-      <ResponsiveContainer width="100%" height={340}>
-        <ScatterChart margin={{ top: 20, right: 20, left: -10, bottom: 10 }}>
-          <CartesianGrid strokeDasharray="3 3" strokeOpacity={0.1} />
-          <XAxis dataKey={xAxis} type="number" name={LABELS[xAxis]} tick={{ fontSize: 11 }} />
-          <YAxis dataKey={yAxis} type="number" name={LABELS[yAxis]} tick={{ fontSize: 11 }} />
-          <ZAxis range={[60, 60]} />
-          <Tooltip
-            cursor={{ strokeDasharray: "3 3" }}
-            contentStyle={{ fontSize: 12, borderRadius: 12 }}
-          />
-          <Scatter
-            data={data}
-            shape={(props: any) => {
-              const correct = props.payload.actual === props.payload.predicted;
-              return (
-                <circle
-                  cx={props.cx}
-                  cy={props.cy}
-                  r={5}
-                  fill={COLORS[props.payload.actual]}
-                  stroke={correct ? "none" : "#fff"}
-                  strokeWidth={correct ? 0 : 2}
-                  opacity={0.85}
-                />
-              );
-            }}
-          />
-          {/* FIX: текущая точка строится по выбранным осям, а не всегда по petal-* */}
-          {current && (
-            <Scatter
-              data={[{ [xAxis]: current[xAxis], [yAxis]: current[yAxis] }]}
-              shape={(props: any) => (
-                <g>
-                  <circle
-                    cx={props.cx}
-                    cy={props.cy}
-                    r={10}
-                    fill="none"
-                    stroke="#fbbf24"
-                    strokeWidth={2.5}
-                  />
-                  <circle cx={props.cx} cy={props.cy} r={4} fill="#fbbf24" />
-                </g>
-              )}
-            />
-          )}
-        </ScatterChart>
-      </ResponsiveContainer>
+      <div className="mt-3"><Disclosure title="Карта образцов" description="Факт, ошибки и текущая точка" render={()=> <EChart label="Карта ирисов" height={350} option={{...base,
+        xAxis:{...axis,type:"value",name:LABELS[xAxis],nameLocation:"middle",nameGap:24,scale:true},
+        yAxis:{...axis,type:"value",name:LABELS[yAxis],scale:true},
+        tooltip:{trigger:"item",confine:true,renderMode:"richText"},legend:{show:false},
+        series:[...Object.entries(COLORS).map(([cls,color])=>({name:cls,type:"scatter" as const,symbolSize:9,itemStyle:{color,opacity:.85},data:data.filter(p=>p.actual===cls).map(p=>({value:[p[xAxis],p[yAxis]],itemStyle:{borderColor:p.actual===p.predicted?color:"#fff",borderWidth:p.actual===p.predicted?0:2}}))})),...(current?[{name:"Текущий образец",type:"scatter" as const,symbolSize:17,itemStyle:{color:"#fbbf24",borderColor:"#fff",borderWidth:2},data:[[current[xAxis],current[yAxis]]],z:5}]:[])]
+      }}/>} /></div>
       <div className="flex gap-4 mt-2 text-xs">
         {Object.entries(COLORS).map(([cls, color]) => (
           <div key={cls} className="flex items-center gap-1.5">

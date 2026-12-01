@@ -4,9 +4,9 @@ import { useMemo } from "react";
 import {
   CartesianGrid, Legend, Line, LineChart, ReferenceDot, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
-} from "recharts";
+} from "@/components/classification/charts/ScenarioCharts";
 import { Card } from "@/components/ui/Card";
-import { SectionTitle } from "@/components/shared/reportUi";
+import { SectionTitle } from "@/components/classification/original/reportUi";
 import {
   BinaryModel, Counts, derive, fmtInt, fmtNum, fmtPct,
 } from "@/lib/data/reports";
