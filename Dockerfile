@@ -1,4 +1,4 @@
-﻿# =====================================================================
+# =====================================================================
 #  Один Dockerfile: Jupyter (ML) + FastAPI (api) + Фронт (web)
 #  Стадия выбирается через `target:` в docker-compose.yml
 # =====================================================================
@@ -112,8 +112,11 @@ FROM node:20-alpine AS web-build
 
 WORKDIR /app
 
-COPY frontend/package.json frontend/package-lock.json ./
-RUN npm ci
+# Retain the existing lock when available; sync it to package.json before npm ci.
+# package*.json also permits a first build when no lock is present.
+COPY frontend/package*.json ./
+RUN npm install --package-lock-only --ignore-scripts --no-audit --no-fund \
+    && npm ci --no-audit --no-fund
 
 COPY frontend/ ./
 

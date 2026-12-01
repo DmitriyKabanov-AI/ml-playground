@@ -63,3 +63,8 @@ requests==2.32.3
 
 # === Spark client ===
 pyspark==3.5.3
+
+# === Compressed datasets (Yelp / JSON.ZST) ===
+zstandard==0.23.0
+
+# Apache ECharts is an npm dependency: frontend/package.json (not pip).
