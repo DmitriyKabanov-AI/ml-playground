@@ -1,4 +1,6 @@
 "use client";
+import { OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
+import { ExtendedModelChoices, OriginalMetrics } from "@/components/classification/ScenarioLabContext";
 import { useMemo, useState } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine,
@@ -297,7 +299,7 @@ export default function FlightDelaysPage() {
   const [thr, setThr] = useState<number | null>(null);
   const [costs, setCosts] = useState<{ fp: number; fn: number } | null>(null);
 
-  if (error) return <ReportError message={error} />;
+  if (error) return <div className="space-y-4"><ReportError message={error} /><ExtendedModelChoices/></div>;
   if (!report) return <ReportSkeleton />;
 
   const models = report.models;
@@ -362,6 +364,7 @@ export default function FlightDelaysPage() {
       </div>
 
       <ModelChips models={models} idx={idx} onSelect={select} />
+      <ExtendedModelChoices/>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <MetricTile label="Sensitivity" value={fmtPct(m.sensitivity)} tone="text-emerald-500" sub="TP / (TP + FN) · доля пойманных задержек" hint="Sensitivity = Recall = TPR" />
@@ -380,6 +383,8 @@ export default function FlightDelaysPage() {
       <p className="text-[11px] text-slate-500 -mt-3">
         Sensitivity, Specificity, Precision, NPV, MCC и F0.5 / F2.0 (для «задержки» и «вовремя») — при пороге {(thr ?? model.threshold).toFixed(3)}; AP, Brier Score и Brier Skill Score от порога не зависят.
       </p>
+
+      <OriginalMetrics originalModel={model as unknown as Record<string,unknown>} name={model.name} values={{...m,...counts,threshold:thr??model.threshold,average_precision:getAp(model),brier_score:brier,brier_skill_score:bss,cost_per_1000:cost,roc_auc:model.roc_auc,pr_auc:model.pr_auc}}/>
 
       <div className="grid lg:grid-cols-2 gap-5">
         <CostExplorer
@@ -431,6 +436,7 @@ export default function FlightDelaysPage() {
         ]}
         rules={n.rules}
       />
+      <OriginalExtraGraphs task="flight_delays" heading="Flight Delays" name={model.name}/>
     </div>
   );
 }

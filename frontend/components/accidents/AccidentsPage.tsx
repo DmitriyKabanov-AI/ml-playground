@@ -1,4 +1,6 @@
 "use client";
+import { OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
+import { ExtendedModelChoices, OriginalMetrics } from "@/components/classification/ScenarioLabContext";
 import { useState, lazy, Suspense } from "react";
 import { LazyPlot } from "@/components/classification/charts/LazyPlot";
 import {
@@ -177,7 +179,7 @@ function ConfusionCard({ model, classes }: { model: MulticlassModel; classes: st
 function AccidentMap({ meta }: { meta?: MapData }) {
   return <Card>
     <SectionTitle>Карта аварий США по реальной тяжести</SectionTitle>
-    {meta ? <><p className="text-xs text-slate-500 mt-2">Показаны реальные аварии из всей тестовой части, по их фактическому классу S1–S4. Ответ модели ({meta.model}) доступен в карточке аварии; он не влияет на цвет метки.</p><LazyPlot label="карту" render={() => <Suspense fallback={<p className="text-xs text-slate-500">Загрузка карты…</p>}><AccidentGeoMap meta={meta} /></Suspense>} /></> : <p className="mt-3 text-sm text-slate-500">Для полной карты необходимо выполнить обновлённый ноутбук 04_accident_severity_multiclass.ipynb.</p>}
+    {meta ? <><p className="text-xs text-slate-500 mt-2">Показаны реальные аварии из всей тестовой части, по их фактическому классу S1–S4. Ответ модели ({meta.model}) доступен в карточке аварии; он не влияет на цвет метки.</p><LazyPlot height={460} label="карту" render={() => <Suspense fallback={<p className="text-xs text-slate-500">Загрузка карты…</p>}><AccidentGeoMap meta={meta} /></Suspense>} /></> : <p className="mt-3 text-sm text-slate-500">Для полной карты необходимо выполнить обновлённый ноутбук 04_accident_severity_multiclass.ipynb.</p>}
   </Card>;
 }
 
@@ -294,7 +296,7 @@ export default function AccidentsPage() {
   const { report, error } = useReport<AccidentsReport>(REPORT_SLUGS.accidents);
   const [modelIdx, setModelIdx] = useState<number | null>(null);
 
-  if (error) return <ReportError message={error} />;
+  if (error) return <div className="space-y-4"><ReportError message={error} /><ExtendedModelChoices/></div>;
   if (!report) return <ReportSkeleton />;
 
   const models = report.models;
@@ -337,6 +339,7 @@ export default function AccidentsPage() {
 
       <Card><SectionTitle>Что мы решаем</SectionTitle><p className="text-sm mt-2">Аварии уже произошли. По штату, координатам, времени, погоде и дорожным объектам модель оценивает влияние аварии на движение (S1–S4). Она не предсказывает, где произойдёт авария, и не оценивает опасность дорог. S4 означает максимальное влияние на движение, а не тяжесть травм.</p></Card>
       <ModelChips models={models} idx={idx} onSelect={setModelIdx} />
+      <ExtendedModelChoices/>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="macro-F1" value={fmtNum(m.f1_macro, 4)} tone="text-emerald-500" hint="Средняя F1 по классам с равным весом" />
@@ -350,6 +353,8 @@ export default function AccidentsPage() {
         <MetricTile label="Верный класс среди двух" value={fmtPct(m.top2_accuracy)} hint="Истинный класс среди двух самых вероятных" />
         <MetricTile label="Средняя точность / полнота" value={`${fmtPct(m.precision_macro, 0)} / ${fmtPct(m.recall_macro, 0)}`} />
       </div>
+
+      <OriginalMetrics originalModel={model as unknown as Record<string,unknown>} name={model.name} values={{...m,weighted_macro_gap:gap}}/>
 
       <MacroWeightedCard models={models} />
 
@@ -380,6 +385,7 @@ export default function AccidentsPage() {
         ]}
         rules={n.rules}
       />
+      <OriginalExtraGraphs task="accident_severity" heading="US Accidents" name={model.name}/>
     </div>
   );
 }

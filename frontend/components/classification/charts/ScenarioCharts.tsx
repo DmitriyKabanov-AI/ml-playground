@@ -1,9 +1,8 @@
 "use client";
 /** Classification-only chart descriptions. These are configuration markers,
- * not Recharts components. The single renderer builds native Apache ECharts
- * options only after the user expands a plot. */
-import { Children, Fragment, isValidElement, useState, type ReactElement, type ReactNode } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+ * not Recharts components. The single renderer builds native Apache ECharts options near the viewport. */
+import { Children, Fragment, isValidElement, type ReactElement, type ReactNode } from "react";
+import { LazyPlot } from "./LazyPlot";
 import type { EChartsOption } from "echarts";
 import { EChart } from "./EChart";
 import { base, axis, format, palette } from "./options";
@@ -66,6 +65,7 @@ export function buildScenarioOption(node:Node):EChartsOption{
 }
 function OpenChart({node,height}:{node:Node;height:number}){return <EChart option={buildScenarioOption(node)} height={height} label="График исходного сценария"/>;}
 export function ResponsiveContainer({children,height=300}:{children:ReactNode;height?:number|string;width?:number|string}){
- const [open,setOpen]=useState(false);const node=nodes(children)[0];if(!node)return null;
- return <div className="mt-3 space-y-3"><button type="button" aria-expanded={open} onClick={()=>setOpen(v=>!v)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-border py-2.5 text-xs font-medium text-primary-500 hover:bg-primary-500/5">{open?"Скрыть график":"Показать график"}{open?<ChevronUp size={15}/>:<ChevronDown size={15}/>}</button>{open&&<OpenChart node={node} height={typeof height==="number"?height:300}/>}</div>;
+ const node=nodes(children)[0];if(!node)return null;
+ const h=typeof height==="number"?height:300;
+ return <LazyPlot height={h} render={()=> <OpenChart node={node} height={h}/>}/>;
 }

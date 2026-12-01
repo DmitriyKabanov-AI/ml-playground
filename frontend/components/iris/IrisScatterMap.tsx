@@ -73,7 +73,7 @@ export function IrisScatterMap({
           </select>
         </div>
       </div>
-      <LazyPlot render={()=> <EChart label="Карта ирисов" height={350} option={{...base,
+      <LazyPlot height={350} render={()=> <EChart label="Карта ирисов" height={350} option={{...base,
         xAxis:{...axis,type:"value",name:LABELS[xAxis],nameLocation:"middle",nameGap:24,scale:true},
         yAxis:{...axis,type:"value",name:LABELS[yAxis],scale:true},
         tooltip:{trigger:"item",confine:true,renderMode:"richText"},legend:{show:false},

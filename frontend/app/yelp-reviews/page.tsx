@@ -1,2 +1,2 @@
-import { LabDashboard } from "@/components/classification/LabDashboard";
-export default function Page() { return <LabDashboard task="yelp_reviews" heading="Yelp Reviews · ordinal" />; }
+import { ScenarioShell } from "@/components/classification/ScenarioShell";
+export default function Page() { return <ScenarioShell task="yelp_reviews" heading="Yelp Reviews · ordinal" />; }

@@ -1,4 +1,6 @@
 "use client";
+import { ScenarioShell, OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
+import { ExtendedModelChoices, OriginalMetrics } from "@/components/classification/ScenarioLabContext";
 import { useMemo } from "react";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -13,7 +15,8 @@ import { useJson } from "@/lib/data/loader";
 import { metricsFromModel, modelsFromReport } from "@/lib/data/normalize";
 import { useIrisData } from "@/lib/data/iris";
 
-export default function IrisPage() {
+export default function IrisPage() {return <ScenarioShell task="iris" heading="Iris"><IrisOriginal/></ScenarioShell>;}
+function IrisOriginal() {
   const { selectedModel, setSelectedModel } = useAppStore();
   const { data: report, loading: rl, error: rErr } = useJson<any>("classification/iris/report.json");
   // FIX: теперь useIrisData возвращает error — не застрянем в skeleton
@@ -47,6 +50,7 @@ export default function IrisPage() {
         <p className="text-rose-500">
           Ошибка загрузки артефакта: {rErr ?? iErr}
         </p>
+        <ExtendedModelChoices/>
       </Card>
     );
   }
@@ -81,14 +85,17 @@ export default function IrisPage() {
         onSelect={(id) => setSelectedModel("iris", id)}
       />
 
+      <ExtendedModelChoices/>
       <MetricsGrid metrics={metrics} />
+      <OriginalMetrics originalModel={currentModel} name={currentModel?.name??""} values={{...currentModel?.metrics,...metrics}}/>
 
       <div className="grid lg:grid-cols-2 gap-5">
         <ConfusionMatrix labels={labels} matrix={matrix} />
         <FeatureImportance data={(currentModel?.feature_importance ?? []).map((x: { name: string; value: number }) => ({ feature: x.name, importance: x.value }))} />
       </div>
 
-      <div className="space-y-2"><p className="text-xs text-slate-500">Исходный демонстрационный симулятор на точках Iris; не является инференсом выбранной модели. Для сравнения моделей используй расширенную лабораторию.</p><IrisLiveSimulator data={iris.points} /></div>
+      <div className="space-y-2"><p className="text-xs text-slate-500">Исходный демонстрационный симулятор на точках Iris; не является инференсом выбранной модели. Для сравнения новых моделей используй переключатели расширенных моделей.</p><IrisLiveSimulator data={iris.points} /></div>
+      <OriginalExtraGraphs task="iris" heading="Iris" name={currentModel?.name??""}/>
     </div>
   );
 }
