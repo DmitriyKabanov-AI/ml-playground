@@ -291,8 +291,8 @@ function comparisonSquircle(w: number, h: number, r: number, k = 5) {
   return `path("M ${w-r} 0 C ${w-k} 0 ${w} ${k} ${w} ${r} C ${w} ${h-k} ${w-k} ${h} ${w-r} ${h} L ${r} ${h} C ${k} ${h} 0 ${h-k} 0 ${r} C 0 ${k} ${k} 0 ${r} 0 Z")`;
 }
 
-function ComparisonSpinButton({ row, active, onSelect, unit, filterId }: {
-  row: FlightComparisonRow; active: boolean; onSelect: () => void; unit: string; filterId: string;
+function ComparisonSpinLabel({ label, subtitle, active = false, onSelect, filterId }: {
+  label: string; subtitle?: string; active?: boolean; onSelect?: () => void; filterId: string;
 }) {
   const face = useRef<HTMLSpanElement>(null);
   const border = useRef<HTMLSpanElement>(null);
@@ -311,17 +311,18 @@ function ComparisonSpinButton({ row, active, onSelect, unit, filterId }: {
     observer.observe(f);
     return () => observer.disconnect();
   }, []);
-  const name = row.choice.name;
-  const short = row.base ? name.replace(/^Baseline\s*[·:–—-]\s*/i, "") : name.replace(/^LogReg\s*·\s*Elastic Net$/i, "Elastic Net");
-  return (
-    <button type="button" aria-pressed={active} onClick={onSelect} className={`mc-btn${row.base ? " is-base" : ""}`}>
-      <span aria-hidden="true" className="mc-spin mc-spin-blur" style={{ filter: `blur(2em) url(#${filterId}-1)` }} />
-      <span aria-hidden="true" className="mc-spin mc-spin-intense" style={{ filter: `blur(.25em) url(#${filterId}-2)` }} />
-      <span ref={border} className="mc-border">
-        <span aria-hidden="true" className="mc-spin mc-spin-inside" style={{ filter: `blur(2px) url(#${filterId}-3)` }} />
-        <span ref={face} className="mc-face"><b>{short}{row.choice.is_best ? " ★" : ""}</b><small>{comparisonFormat(row.values.cost_per_1000, "cost_per_1000", unit)}</small></span>
-      </span>
-    </button>
+  const content = <>
+    <span aria-hidden="true" className="mc-spin mc-spin-blur" style={{ filter: `blur(2em) url(#${filterId}-1)` }} />
+    <span aria-hidden="true" className="mc-spin mc-spin-intense" style={{ filter: `blur(.25em) url(#${filterId}-2)` }} />
+    <span ref={border} className="mc-border">
+      <span aria-hidden="true" className="mc-spin mc-spin-inside" style={{ filter: `blur(2px) url(#${filterId}-3)` }} />
+      <span ref={face} className="mc-face"><b>{label}</b>{subtitle && <small>{subtitle}</small>}</span>
+    </span>
+  </>;
+  return onSelect ? (
+    <button type="button" aria-pressed={active} onClick={e => { e.stopPropagation(); onSelect(); }} className="mc-btn">{content}</button>
+  ) : (
+    <span className="mc-btn mc-heading">{content}</span>
   );
 }
 
@@ -369,9 +370,6 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
   const selected = rows.find(r => r.choice.name === selectedName);
   const baseCosts = baselines.map(r => r.values.cost_per_1000).filter(comparisonFinite);
   const bestBase = baseCosts.length ? Math.min(...baseCosts) : null;
-  const costs = rows.map(r => r.values.cost_per_1000).filter(comparisonFinite);
-  const costMin = costs.length ? Math.min(...costs) : 0;
-  const costMax = costs.length ? Math.max(...costs) : 0;
   const delta = (r: FlightComparisonRow) => {
     const v = r.values.cost_per_1000;
     if (!comparisonFinite(v) || bestBase === null) return "—";
@@ -388,53 +386,46 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
   const pick = (r: FlightComparisonRow) => { if (r.choice.name !== selectedName) onSelect(r.choice); };
   return (
     <div id="flight-model-comparison" className="scroll-mt-24 min-w-0">
-      <Card className="!p-4 space-y-3">
+      <Card className="mc-comparison !p-4 space-y-3">
         <svg aria-hidden="true" style={{ position: "absolute", width: 0, height: 0 }}>
           <filter id={`${filterId}-1`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 9 0" /></filter>
           <filter id={`${filterId}-2`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 3 0" /></filter>
           <filter id={`${filterId}-3`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0.2 0 0  0 1 0.2 0 0  0 0 1 0.2 0  0 0 0 2 0" /></filter>
         </svg>
         <CardTitle>Сравнение всех моделей</CardTitle>
-        <p className="text-xs text-slate-500">Оставленные модели и показатели страницы. Сохранённые тестовые результаты при зафиксированных порогах; стоимость пересчитывается по текущим ценам FP/FN ({unit}/1000). Для моделей без lab.json используются результаты report.json; выборки и пороги отдельных экспериментов могут различаться. «—» — нет данных. Выбор лучшей модели выполняется по validation, не по test.</p>
-        <div className="mc-picker" role="group" aria-label="Выбор модели">
-          {rows.filter(r => !r.base).map(r => <ComparisonSpinButton key={r.choice.name} row={r} active={r.choice.name === selectedName} onSelect={() => pick(r)} unit={unit} filterId={filterId} />)}
-          {!!trained.length && !!baselines.length && <span className="mc-sep text-slate-500" aria-hidden="true" />}
-          {rows.filter(r => r.base).map(r => <ComparisonSpinButton key={r.choice.name} row={r} active={r.choice.name === selectedName} onSelect={() => pick(r)} unit={unit} filterId={filterId} />)}
-        </div>
-        {selected && <div key={selectedName} className="mc-swap flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-border pt-3 text-xs text-slate-500" aria-live="polite">
-          <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">{selectedName}{selected.choice.is_best ? " ★" : ""}</span>
-          <span>Cost / 1000 <b className="font-mono font-medium text-slate-800 dark:text-slate-100">{comparisonFormat(selected.values.cost_per_1000, "cost_per_1000", unit)}</b></span>
-          <span>Δ к лучшему baseline <b className={`font-mono font-medium ${selected.base ? "text-slate-800 dark:text-slate-100" : "text-primary-500"}`}>{delta(selected)}</b></span>
-          <span>AP <b className="font-mono font-medium text-slate-800 dark:text-slate-100">{comparisonFormat(selected.values.average_precision, "average_precision", unit)}</b></span>
-          <span>Brier Skill Score <b className="font-mono font-medium text-slate-800 dark:text-slate-100">{comparisonFormat(selected.values.brier_skill_score, "brier_skill_score", unit)}</b></span>
-          <span>Время обучения <b title={selected.trainSource || undefined} className="font-mono font-medium text-slate-800 dark:text-slate-100">{comparisonFormat(selected.values.train_sec, "train_sec", unit)}</b></span>
+        <p className="text-xs">Оставленные модели и показатели страницы. Сохранённые тестовые результаты при зафиксированных порогах; стоимость пересчитывается по текущим ценам FP/FN ({unit}/1000). Для моделей без lab.json используются результаты report.json; выборки и пороги отдельных экспериментов могут различаться. «—» — нет данных. Выбор лучшей модели выполняется по validation, не по test.</p>
+        {selected && <div key={selectedName} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-border pt-3 text-xs" aria-live="polite">
+          <span className="text-sm font-semibold">{selectedName}{selected.choice.is_best ? " ★" : ""}</span>
+          <span>Cost / 1000 <b className="font-mono font-medium">{comparisonFormat(selected.values.cost_per_1000, "cost_per_1000", unit)}</b></span>
+          <span>Δ к лучшему baseline <b className="font-mono font-medium">{delta(selected)}</b></span>
+          <span>AP <b className="font-mono font-medium">{comparisonFormat(selected.values.average_precision, "average_precision", unit)}</b></span>
+          <span>Brier Skill Score <b className="font-mono font-medium">{comparisonFormat(selected.values.brier_skill_score, "brier_skill_score", unit)}</b></span>
+          <span>Время обучения <b title={selected.trainSource || undefined} className="font-mono font-medium">{comparisonFormat(selected.values.train_sec, "train_sec", unit)}</b></span>
         </div>}
-        <select aria-label="Сортировка моделей" className="rounded-lg border border-border bg-slate-500/5 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 max-w-full" value={sortKey} onChange={e => setSortKey(e.target.value as ComparisonKey)}>
+        <select aria-label="Сортировка моделей" className="mc-sort rounded-lg border border-border px-3 py-2 text-xs max-w-full" value={sortKey} onChange={e => setSortKey(e.target.value as ComparisonKey)}>
           {columns.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-xs">
-            <thead><tr><th className="text-left p-2 sticky left-0 z-10 bg-slate-100 dark:bg-slate-900">Модель</th>{columns.map(([key, title, lower]) => <th key={key} aria-sort={key === sortKey ? (lower ? "ascending" : "descending") : "none"} className={`p-2 whitespace-nowrap text-right ${key === sortKey ? "text-primary-500" : ""} ${key === "train_sec" ? "border-l border-border" : ""}`}>{title}{key === sortKey && <span aria-hidden="true">{lower ? " ↑" : " ↓"}</span>}</th>)}</tr></thead>
+            <thead><tr><th scope="col" className="mc-model-cell text-left p-2 sticky left-0 z-10"><ComparisonSpinLabel label="Модель" filterId={filterId} /></th>{columns.map(([key, title, lower]) => <th key={key} aria-sort={key === sortKey ? (lower ? "ascending" : "descending") : "none"} className={`p-2 whitespace-nowrap text-right ${key === "train_sec" ? "border-l border-border" : ""}`}>{title}{key === sortKey && <span aria-hidden="true">{lower ? " ↑" : " ↓"}</span>}</th>)}</tr></thead>
             <tbody>{ordered.map((r, i) => {
               const active = r.choice.name === selectedName;
-              return <tr key={r.choice.name} onClick={() => pick(r)} className={`mc-row border-t border-border cursor-pointer ${r.base ? "is-base" : ""} ${active ? "is-sel bg-indigo-500/5" : "hover:bg-slate-500/5"} ${i === trained.length && trained.length ? "border-t-2" : ""}`}>
-                <td className="p-2 whitespace-nowrap font-semibold sticky left-0 z-10 bg-slate-100 dark:bg-slate-900"><button type="button" aria-pressed={active} className={active ? "text-primary-500" : r.base ? "text-slate-500 hover:text-primary-500" : "hover:text-primary-500"} onClick={e => { e.stopPropagation(); pick(r); }}>{r.choice.name}{r.choice.is_best ? " ★" : ""}</button><span className="block text-[10px] font-normal text-slate-500">{r.source}</span></td>
+              return <tr key={r.choice.name} onClick={() => pick(r)} className={`border-t border-border cursor-pointer ${i === trained.length && trained.length ? "border-t-2" : ""}`}>
+                <td className="mc-model-cell p-2 whitespace-nowrap font-semibold sticky left-0 z-10"><ComparisonSpinLabel label={`${r.choice.name}${r.choice.is_best ? " ★" : ""}`} subtitle={r.source} active={active} onSelect={() => pick(r)} filterId={filterId} /></td>
                 {columns.map(([key]) => {
                   const value = r.values[key];
                   const isBest = !r.base && comparisonFinite(value) && value === best[key];
-                  const tone = isBest ? "text-primary-500 font-semibold" : r.base ? "text-slate-500" : "";
-                  const width = comparisonFinite(value) && costMax > costMin ? 0.12 + 0.88 * (value - costMin) / (costMax - costMin) : 0.12;
+                  const tone = isBest ? "font-semibold" : "";
                   return <td key={key} className={`p-2 font-mono text-right whitespace-nowrap ${tone} ${key === "train_sec" ? "border-l border-border" : ""}`} title={key === "cost_per_1000" && comparisonFinite(value) ? value.toFixed(4) : key === "train_sec" ? r.trainSource || undefined : undefined}>
-                    {key === "cost_per_1000" && comparisonFinite(value) && <span className="mc-bar" aria-hidden="true"><i style={{ transform: `scaleX(${width})` }} /></span>}
                     {comparisonFormat(value, key, unit)}
-                    {key === "cost_per_1000" && <span className="block text-[10px] font-normal text-slate-500">{delta(r)}</span>}
+                    {key === "cost_per_1000" && <span className="block text-[10px] font-normal">{delta(r)}</span>}
                   </td>;
                 })}
               </tr>;
             })}</tbody>
           </table>
         </div>
-        <p className="text-[11px] text-slate-500">Лучшие значения среди обученных моделей выделены; baseline не участвуют в выделении. Время обучения — из отчётов или этапа «Обучение» Spark; объём обучающей выборки может различаться. Baseline не обучаются.</p>
+        <p className="text-[11px]">Лучшие значения среди обученных моделей выделены; baseline не участвуют в выделении. Время обучения — из отчётов или этапа «Обучение» Spark; объём обучающей выборки может различаться. Baseline не обучаются.</p>
       </Card>
     </div>
   );
