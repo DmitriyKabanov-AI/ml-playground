@@ -343,7 +343,6 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
   const trained = rows.filter(r => !r.base).sort(compare);
   const baselines = rows.filter(r => r.base).sort(compare);
   const ordered = [...trained, ...baselines];
-  const selected = rows.find(r => r.choice.name === selectedName);
   const baseCosts = baselines.map(r => r.values.cost_per_1000).filter(comparisonFinite);
   const bestBase = baseCosts.length ? Math.min(...baseCosts) : null;
   const delta = (r: FlightComparisonRow) => {
@@ -369,14 +368,6 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
           <filter id={`${filterId}-3`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0.2 0  0 1 0 0.2 0  0 0 1 0.2 0  0 0 0 2 0" /></filter>
         </svg>
         <CardTitle>Сравнение всех моделей</CardTitle>
-        {selected && <div key={selectedName} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-border pt-3 text-xs" aria-live="polite">
-          <span className="text-sm font-semibold">{selectedName}{selected.choice.is_best ? " ★" : ""}</span>
-          <span>Cost / 1000 <b className="font-mono font-medium">{comparisonFormat(selected.values.cost_per_1000, "cost_per_1000", unit)}</b></span>
-          <span>Δ к лучшему baseline <b className="font-mono font-medium">{delta(selected)}</b></span>
-          <span>AP <b className="font-mono font-medium">{comparisonFormat(selected.values.average_precision, "average_precision", unit)}</b></span>
-          <span>Brier Skill Score <b className="font-mono font-medium">{comparisonFormat(selected.values.brier_skill_score, "brier_skill_score", unit)}</b></span>
-          <span>Время обучения <b title={selected.trainSource || undefined} className="font-mono font-medium">{comparisonFormat(selected.values.train_sec, "train_sec", unit)}</b></span>
-        </div>}
         <select aria-label="Сортировка моделей" className="mc-sort rounded-lg border border-border px-3 py-2 text-xs max-w-full" value={sortKey} onChange={e => setSortKey(e.target.value as ComparisonKey)}>
           {columns.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
