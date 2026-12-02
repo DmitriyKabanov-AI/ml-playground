@@ -36,3 +36,94 @@ body {
 }
 
 ::selection { background: rgba(99,102,241,0.35); }
+
+/* Five-circle hover animation — classification cards only. */
+.classification-tab {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.classification-tab__effect {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.classification-tab__circle {
+  position: absolute;
+  left: var(--circle-x);
+  top: var(--circle-y);
+  width: max(48px, 35%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background-color: #0c66ed;
+  transform: translate(var(--circle-tx), var(--circle-ty)) scale(.6);
+  transition: left .6s ease, top .6s ease, transform .6s ease;
+}
+
+.classification-tab__circle:nth-child(1) {
+  --circle-x: 0%; --circle-y: 0%; --circle-tx: -100%; --circle-ty: -100%;
+}
+.classification-tab__circle:nth-child(2) {
+  --circle-x: 0%; --circle-y: 100%; --circle-tx: -100%; --circle-ty: 0%;
+}
+.classification-tab__circle:nth-child(3) {
+  --circle-x: 50%; --circle-y: 100%; --circle-tx: -50%; --circle-ty: 0%;
+}
+.classification-tab__circle:nth-child(4) {
+  --circle-x: 100%; --circle-y: 100%; --circle-tx: 0%; --circle-ty: 0%;
+}
+.classification-tab__circle:nth-child(5) {
+  --circle-x: 100%; --circle-y: 0%; --circle-tx: 0%; --circle-ty: -100%;
+}
+
+.classification-tab__icon,
+.classification-tab__content {
+  position: relative;
+  z-index: 1;
+}
+
+.classification-tab__icon,
+.classification-tab__content > span {
+  transition: color .25s ease;
+}
+
+.classification-tab:focus-visible {
+  outline: 2px solid #0c66ed;
+  outline-offset: 2px;
+}
+
+.classification-tab:focus-visible .classification-tab__circle {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%) scale(4);
+  transition-duration: 1.5s;
+}
+.classification-tab:focus-visible .classification-tab__icon,
+.classification-tab:focus-visible .classification-tab__content > span {
+  color: #fff;
+}
+
+@media (hover: hover) {
+  .classification-tab:hover .classification-tab__circle {
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%) scale(4);
+    transition-duration: 1.5s;
+  }
+  .classification-tab:hover .classification-tab__icon,
+  .classification-tab:hover .classification-tab__content > span {
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .classification-tab,
+  .classification-tab__circle,
+  .classification-tab__icon,
+  .classification-tab__content > span {
+    transition: none;
+  }
+}

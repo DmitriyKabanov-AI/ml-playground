@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Activity, TrendingUp, Layers, CloudSun } from "lucide-react";

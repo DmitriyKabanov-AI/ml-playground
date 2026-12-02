@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { useMemo, useState } from "react";

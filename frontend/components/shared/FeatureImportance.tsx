@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 

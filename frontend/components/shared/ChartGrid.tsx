@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { Card, CardTitle } from "@/components/ui/Card";
 
 const TITLES: Record<string, string> = {

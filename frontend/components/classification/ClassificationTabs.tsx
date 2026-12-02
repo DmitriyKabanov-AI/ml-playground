@@ -99,20 +99,25 @@ export function ClassificationTabs() {
                 }
               }}
               className={cn(
-                "flex min-w-0 w-full items-center gap-2 rounded-xl border px-2.5 py-2.5 text-left transition-all",
+                "classification-tab flex min-w-0 w-full items-center gap-2 rounded-xl border px-2.5 py-2.5 text-left transition-all",
                 isActive
                   ? "border-primary-500/30 bg-gradient-to-br from-primary-500/15 to-violet-500/10 shadow-[inset_0_0_0_1px_rgba(99,102,241,0.35)]"
                   : "border-border bg-slate-500/[0.025] hover:bg-slate-500/[0.07]"
               )}
             >
+              <span className="classification-tab__effect" aria-hidden="true">
+                {[1, 2, 3, 4, 5].map((circle) => (
+                  <span key={circle} className="classification-tab__circle" />
+                ))}
+              </span>
               <Icon
                 size={16}
                 className={cn(
-                  "shrink-0",
+                  "classification-tab__icon shrink-0",
                   isActive ? "text-primary-500" : "text-slate-500"
                 )}
               />
-              <span className="flex min-w-0 flex-1 flex-col">
+              <span className="classification-tab__content flex min-w-0 flex-1 flex-col">
                 <span
                   className={cn(
                     "text-[10px] font-semibold leading-tight",

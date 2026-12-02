@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { Card } from "@/components/ui/Card";
 import { pct, num } from "@/lib/utils";
 import { motion } from "framer-motion";

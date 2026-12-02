@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { Card, CardTitle } from "@/components/ui/Card";
 
 export function Narrative({ meta, headline }: { meta: any; headline: any }) {
