@@ -53,15 +53,19 @@ const LEGACY: Record<string, TabId> = {
 };
 
 export function ClassificationTabs() {
-  const [active, setActive] = useState<TabId>("flights");
+  // При static export URL доступен только на клиенте. Не монтируем
+  // Flight Delays по умолчанию до определения вкладки из URL.
+  const [active, setActive] = useState<TabId | null>(null);
 
   // Синхронизация с URL: ?tab=iris|flights|intrusion|accidents
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const raw = new URLSearchParams(window.location.search).get("tab");
-    if (!raw) return;
-    const p = (ALLOWED as string[]).includes(raw) ? (raw as TabId) : LEGACY[raw];
-    if (p) setActive(p);
+    const p = raw && (ALLOWED as string[]).includes(raw)
+      ? (raw as TabId)
+      : raw && Object.prototype.hasOwnProperty.call(LEGACY, raw)
+        ? LEGACY[raw]
+        : "flights";
+    setActive(p);
   }, []);
 
   return (
