@@ -1,5 +1,5 @@
 "use client";
-import { AllMetrics, OriginalMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
+import { AllMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import type { Model as LabModel, Report as LabReport } from "@/components/classification/labTypes";
 import { useMemo, useState } from "react";
@@ -664,36 +664,10 @@ export default function FlightDelaysPage() {
       <ImportanceCard items={model.feature_importance} />
       {!selected.labName && comparison}
       {adaptedModel && labOnly ? (
-        <section className="space-y-5 pt-4 border-t border-border">
-          <h2 className="text-xl font-bold">Дополнительные модели, метрики и графики</h2>
-          <AllMetrics labModel={labOnly} testOnly={elastic} values={{
-            ...m, ...counts, threshold: thr ?? model.threshold,
-            average_precision: getAp(model), brier_score: brier, brier_skill_score: bss,
-            cost_per_1000: cost, roc_auc: model.roc_auc, pr_auc: model.pr_auc,
-          }} heading="Текущие значения · test" />
-          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
-        </section>
-      ) : <section className="space-y-5 pt-4 border-t border-border">
-        <h2 className="text-xl font-bold">Дополнительные модели, метрики и графики</h2>
-        <p className="text-xs text-slate-500">{selected.labName ? <>Отдельный эксперимент lab.json: <b>{selected.labName}</b>. Результаты lab.json показываются отдельно от исходного report.json: параметры, выборки и пороги могут отличаться.</> : "Для этой модели отображаются доступные исходные результаты report.json; графики другой модели не подставляются."}</p>
-        <OriginalMetrics
-          originalModel={model as unknown as Record<string, unknown>}
-          name={model.name}
-          exactModel
-          values={{
-            ...m,
-            ...counts,
-            threshold: thr ?? model.threshold,
-            average_precision: getAp(model),
-            brier_score: brier,
-            brier_skill_score: bss,
-            cost_per_1000: cost,
-            roc_auc: model.roc_auc,
-            pr_auc: model.pr_auc,
-          }}
-        />
-        {selected.labName ? <LabDashboard key={`flight_delays-${selected.labName}`} task="flight_delays" heading="Flight Delays" initialModel={selected.labName} embedded flightView={flightView} /> : null}
-      </section>}
+        <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
+      ) : selected.labName ? (
+        <LabDashboard key={`flight_delays-${selected.labName}`} task="flight_delays" heading="Flight Delays" initialModel={selected.labName} embedded flightView={flightView} />
+      ) : null}
       </div>
 
       <SparkRunCard spark={report.meta.spark} />
