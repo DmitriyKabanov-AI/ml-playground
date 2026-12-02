@@ -2,6 +2,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Card, CardTitle } from "@/components/ui/Card";
 import type { Report, Model } from "./labTypes";
+import { registerLoadedLab } from "@/lib/reportExportState";
 
 type State = {
   report: Report | null;
@@ -51,6 +52,10 @@ export function ScenarioLabProvider({ task, children }: { task: string; children
 
     return () => controller.abort();
   }, [url, attempt]);
+
+  useEffect(() => {
+    if (report) return registerLoadedLab(task, url, report);
+  }, [task, url, report]);
 
   return (
     <Context.Provider

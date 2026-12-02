@@ -137,7 +137,7 @@ export default function IntrusionPage() {
   const models = runs.flatMap(r => {const m=insightModel(r.choice.lab);return m && Number.isFinite(m.metrics.mcc) && Number.isFinite(m.pr_auc) ? [{...m,is_best:r.best}] : [];});
 
   return (
-    <div className="space-y-6 min-w-0">
+    <div className="space-y-6 min-w-0" data-export-model={labModel.name} data-export-threshold={thr ?? undefined}>
       <HeroCard
         kicker={report?.meta.title ?? "Network Intrusion · редкие атаки"}
         title={selected.choice.name}
