@@ -341,7 +341,10 @@ function FlightModelSelector({ choices, selected, onSelect }: {
 }) {
   const groups = FLIGHT_MODEL_FAMILIES.map((family) => ({
     family,
-    items: choices.filter((model) => flightModelFamily(model) === family),
+    items: choices.filter((model) =>
+      flightModelFamily(model) === family &&
+      !(family === "Baseline" && /^train\s+prior$/i.test(model.name.replace(/^Baseline\s*[·:–—-]\s*/i, "").trim()))
+    ),
   })).filter(({ family, items }) => family !== "Другие" || items.length > 0);
   const activeFamily = flightModelFamily(selected);
   const activeItems = groups.find(({ family }) => family === activeFamily)?.items ?? [];
