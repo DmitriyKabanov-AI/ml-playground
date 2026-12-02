@@ -1,6 +1,8 @@
 "use client";
 import { OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
-import { ExtendedModelChoices, OriginalMetrics } from "@/components/classification/ScenarioLabContext";
+import { AllMetrics, OriginalMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
+import { LabDashboard } from "@/components/classification/LabDashboard";
+import type { Report as LabReport } from "@/components/classification/labTypes";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import {
@@ -297,7 +299,31 @@ function ModelTable({
 const FLIGHT_MODEL_FAMILIES = ["Baseline", "Линейные", "Деревья", "Бустинг", "Bayes", "Другие"] as const;
 type FlightModelFamily = typeof FLIGHT_MODEL_FAMILIES[number];
 
-function flightModelFamily(model: BinaryModel): FlightModelFamily {
+type FlightModelChoice = {
+  name: string;
+  is_baseline?: boolean;
+  is_best: boolean;
+  originalIndex?: number;
+  labName?: string;
+};
+
+// Both reports contain real trained models. Merge exact names only; never
+// reuse an original model’s metrics for a different lab-only model.
+function flightModelChoices(models: BinaryModel[], labReport: LabReport | null): FlightModelChoice[] {
+  const choices = new Map<string, FlightModelChoice>();
+  models.forEach((model, originalIndex) => {
+    choices.set(model.name, { name: model.name, is_baseline: model.is_baseline,
+      is_best: labReport?.best_model ? model.name === labReport.best_model : !!model.is_best, originalIndex });
+  });
+  labReport?.models.forEach((model) => {
+    const existing = choices.get(model.name);
+    choices.set(model.name, { ...existing, name: model.name, labName: model.name,
+      is_best: model.name === labReport.best_model || !!existing?.is_best });
+  });
+  return Array.from(choices.values());
+}
+
+function flightModelFamily(model: FlightModelChoice): FlightModelFamily {
   const name = model.name.toLowerCase();
   const compact = name.replace(/[^a-zа-яё0-9]/g, "");
   if (model.is_baseline || /baseline|dummy|trainprior|всегда/.test(compact)) return "Baseline";
@@ -308,16 +334,16 @@ function flightModelFamily(model: BinaryModel): FlightModelFamily {
   return "Другие";
 }
 
-function FlightModelSelector({ models, idx, onSelect }: {
-  models: BinaryModel[];
-  idx: number;
-  onSelect: (i: number) => void;
+function FlightModelSelector({ choices, selected, onSelect }: {
+  choices: FlightModelChoice[];
+  selected: FlightModelChoice;
+  onSelect: (choice: FlightModelChoice) => void;
 }) {
   const groups = FLIGHT_MODEL_FAMILIES.map((family) => ({
     family,
-    items: models.map((model, i) => ({ model, i })).filter(({ model }) => flightModelFamily(model) === family),
+    items: choices.filter((model) => flightModelFamily(model) === family),
   })).filter(({ family, items }) => family !== "Другие" || items.length > 0);
-  const activeFamily = flightModelFamily(models[idx]);
+  const activeFamily = flightModelFamily(selected);
   const activeItems = groups.find(({ family }) => family === activeFamily)?.items ?? [];
 
   return (
@@ -326,18 +352,18 @@ function FlightModelSelector({ models, idx, onSelect }: {
         <div role="group" aria-label="Семейство моделей" className="flex w-full min-w-0 flex-wrap items-stretch gap-1 rounded-xl border border-border p-1 sm:w-auto sm:flex-[0_1_72%] sm:flex-nowrap">
           {groups.map(({ family, items }) => {
             const active = family === activeFamily;
-            const best = items.some(({ model }) => model.is_best);
+            const best = items.some((model) => model.is_best);
             return (
               <button
                 key={family}
                 type="button"
                 aria-pressed={active}
                 disabled={!items.length}
-                title={!items.length ? "В исходном отчёте нет обученных моделей этого семейства" : undefined}
+                title={!items.length ? "В доступных отчётах нет обученных моделей этого семейства" : undefined}
                 onClick={() => {
                   if (active || !items.length) return;
-                  const next = items.find(({ model }) => model.is_best) ?? items[0];
-                  onSelect(next.i);
+                  const next = items.find((model) => model.is_best) ?? items[0];
+                  onSelect(next);
                 }}
                 className={`min-w-[5rem] flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${
                   active
@@ -358,14 +384,14 @@ function FlightModelSelector({ models, idx, onSelect }: {
         </a>
       </div>
       <div role="group" aria-label={`Модели: ${activeFamily}`} className="flex flex-wrap gap-2">
-        {activeItems.map(({ model, i }) => (
+        {activeItems.map((model) => (
           <button
             type="button"
             key={model.name}
-            aria-pressed={i === idx}
-            onClick={() => onSelect(i)}
+            aria-pressed={model.name === selected.name}
+            onClick={() => onSelect(model)}
             className={`rounded-full border px-5 py-2 text-sm font-medium transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${
-              i === idx
+              model.name === selected.name
                 ? "border-indigo-500 bg-gradient-to-b from-indigo-400 to-indigo-600 text-white shadow-lg shadow-indigo-500/30"
                 : "border-border text-slate-600 hover:border-indigo-500/50 dark:text-slate-400"
             }`}
@@ -382,8 +408,9 @@ function FlightModelSelector({ models, idx, onSelect }: {
 /* ---------- страница ---------- */
 export default function FlightDelaysPage() {
   const { report, error } = useReport<FlightsReport>(REPORT_SLUGS.flights);
+  const lab = useScenarioLab();
   const [modelIdx, setModelIdx] = useState<number | null>(null);
-  const [thr, setThr] = useState<number | null>(null);
+  const [thresholdSelection, setThresholdSelection] = useState<{ name: string; value: number | null } | null>(null);
   const [costs, setCosts] = useState<{ fp: number; fn: number } | null>(null);
 
   if (error) return <div className="space-y-4"><ReportError message={error} /></div>;
@@ -391,8 +418,44 @@ export default function FlightDelaysPage() {
 
   const models = report.models;
   const defaultIdx = Math.max(0, models.findIndex((m) => m.is_best));
-  const idx = modelIdx ?? defaultIdx;
+  const choices = flightModelChoices(models, lab?.report ?? null);
+  const fallback = choices.find((choice) => choice.originalIndex === (modelIdx ?? defaultIdx)) ?? choices[0];
+  // The comparison table in LabDashboard uses the same context selection.
+  const selected = choices.find((choice) => choice.labName && choice.labName === lab?.chosen) ?? fallback;
+  const idx = selected.originalIndex ?? modelIdx ?? defaultIdx;
   const model = models[idx];
+  const thr = thresholdSelection?.name === selected.name ? thresholdSelection.value : null;
+  const setThr = (value: number | null) => setThresholdSelection({ name: selected.name, value });
+  const selectChoice = (choice: FlightModelChoice) => {
+    if (choice.originalIndex !== undefined) setModelIdx(choice.originalIndex);
+    setThresholdSelection(null);
+    lab?.choose(choice.labName ?? null);
+  };
+  const selector = <FlightModelSelector choices={choices} selected={selected} onSelect={selectChoice} />;
+  const labOnly = selected.originalIndex === undefined
+    ? lab?.report?.models.find((candidate) => candidate.name === selected.labName)
+    : undefined;
+
+  // Use the already existing lab components for models without report.json
+  // data. Do not invent a threshold sweep, a cost, or feature statistics.
+  if (labOnly) {
+    return (
+      <div className="space-y-6">
+        <Card>
+          <p className="text-xs uppercase text-slate-500">Flight Delays · lab.json</p>
+          <h2 className="mt-2 text-2xl font-bold">{labOnly.name}</h2>
+          <p className="mt-2 text-xs text-slate-500">
+            Дополнительно обученная модель · сохранённые результаты отдельного эксперимента lab.json.
+          </p>
+        </Card>
+        {selector}
+        <AllMetrics labModel={labOnly} />
+        <div id="flight-model-comparison" className="scroll-mt-24">
+          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded />
+        </div>
+      </div>
+    );
+  }
   const def = report.meta.costs;
   const cfp = costs?.fp ?? def.fp;
   const cfn = costs?.fn ?? def.fn;
@@ -422,7 +485,10 @@ export default function FlightDelaysPage() {
   const delayPer1000 = Math.round(delayShare * 1000);
   const onTimePer1000 = 1000 - delayPer1000;
 
-  const select = (i: number) => { setModelIdx(i); setThr(null); };
+  const select = (i: number) => {
+    const choice = choices.find((candidate) => candidate.originalIndex === i);
+    if (choice) selectChoice(choice);
+  };
 
   return (
     <div className="space-y-6">
@@ -450,7 +516,12 @@ export default function FlightDelaysPage() {
         <Badge tone="info">{report.meta.n_features} признаков</Badge>
       </div>
 
-      <FlightModelSelector models={models} idx={idx} onSelect={select} />
+      {selector}
+      {lab && !lab.report && (
+        <p className="text-xs text-slate-500">
+          {lab.error ? <>Дополнительные модели пока недоступны ({lab.error}). <button type="button" className="text-primary-500 underline" onClick={lab.reload}>Повторить</button></> : "Загрузка дополнительных моделей…"}
+        </p>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <MetricTile label="Sensitivity" value={fmtPct(m.sensitivity)} tone="text-emerald-500" sub="TP / (TP + FN) · доля пойманных задержек" hint="Sensitivity = Recall = TPR" />
         <MetricTile label="Precision" value={fmtPct(m.precision)} sub="TP / (TP + FP) · доля верных тревог" hint="Precision = PPV" />
@@ -522,7 +593,6 @@ export default function FlightDelaysPage() {
         rules={n.rules}
       />
       <OriginalExtraGraphs task="flight_delays" heading="Flight Delays" name={model.name}>
-        <ExtendedModelChoices active={model.name}/>
         <OriginalMetrics
           originalModel={model as unknown as Record<string, unknown>}
           name={model.name}
