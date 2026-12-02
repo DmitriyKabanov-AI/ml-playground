@@ -346,7 +346,7 @@ function FlightModelSelector({ choices, selected, onSelect }: {
       !(family === "Baseline" && /^train\s+prior$/i.test(model.name.replace(/^Baseline\s*[·:–—-]\s*/i, "").trim())) &&
       !(family === "Деревья" && /^RF\s*[·:–—-]\s*balanced\s+sample\s+weights$/i.test(model.name.trim()))
     ),
-  })).filter(({ family, items }) => family !== "Другие" || items.length > 0);
+  })).filter(({ family, items }) => family !== "Bayes" && (family !== "Другие" || items.length > 0));
   const activeFamily = flightModelFamily(selected);
   const activeItems = groups.find(({ family }) => family === activeFamily)?.items ?? [];
 
