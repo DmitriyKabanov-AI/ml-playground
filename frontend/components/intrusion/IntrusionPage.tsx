@@ -1,8 +1,8 @@
 "use client";
-import { AllMetrics, OriginalMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
+import { OriginalMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import { Disclosure } from "@/components/classification/Disclosure";
-import { IntrusionModelSelector, IntrusionComparisonTable, intrusionChoices, intrusionRun, intrusionFormat, type Source } from "./IntrusionModels";
+import { IntrusionModelSelector, IntrusionComparisonTable, intrusionChoices, intrusionRun, intrusionFormat, isTrainPrior, type Source } from "./IntrusionModels";
 import { useState } from "react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
@@ -104,7 +104,7 @@ export default function IntrusionPage() {
   if (error) return <ReportError message={error} />;
   if (!report) return <ReportSkeleton />;
 
-  const models = report.models;
+  const models = report.models.filter(model => !isTrainPrior(model.name));
   const labReport = lab?.report ?? null;
   const choices = intrusionChoices(models, labReport);
   const runs = choices.map(choice => intrusionRun(choice, preferred, report.meta.spark?.timings));
@@ -185,7 +185,7 @@ export default function IntrusionPage() {
       </>}
 
       {labModel && <>
-        <LabDashboard key={`intrusion-${labModel.name}`} task="network_intrusion" heading="Network Intrusion" initialModel={labModel.name} embedded intrusionView={{ onSelect: selectLab }} />
+        <LabDashboard key={`intrusion-${labModel.name}`} task="network_intrusion" heading="Network Intrusion" initialModel={labModel.name} embedded intrusionView={{ onSelect: selectLab, allowedNames: choices.map(choice => choice.name) }} />
       </>}
       <h2 className="text-base font-semibold">Состав трафика и сравнение исходных моделей · report.json</h2>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
@@ -193,8 +193,8 @@ export default function IntrusionPage() {
         <IntrusionModelComparison models={models} selectedName={model?.name ?? ""} />
       </div>
       {model && counts && <Disclosure title="Все рассчитанные метрики · report.json" description="Исходные показатели, результаты по классам и сохранённые пороги." render={() => <OriginalMetrics exactModel originalModel={model as unknown as Record<string, unknown>} name={model.name} values={allMetrics} />} />}
-      {labModel && <Disclosure title="Все рассчитанные метрики · lab.json" description="Полные показатели test и validation, включая вероятностные метрики и сведения об обучении." render={() => <AllMetrics labModel={labModel} />} />}
-      <Disclosure title="Данные, методология и Spark · report.json" description="Исходная статистика, этапы расчёта и пояснения к оценке редких атак." render={() => <>
+      <section className="space-y-5">
+        <h2 className="text-base font-semibold">Данные, методология и Spark · report.json</h2>
         <SparkRunCard spark={report.meta.spark} />
         <NarrativeCard items={[
           { title: "Данные", text: n.context }, { title: "Метрика", text: n.why_hero },
@@ -202,7 +202,7 @@ export default function IntrusionPage() {
           { title: "Способы против дисбаланса", text: nr.imbalance_methods }, { title: "Вывод", text: n.main_conclusion },
           { title: "Разбиение", text: report.meta.split_note },
         ]} rules={n.rules} />
-      </>} />
+      </section>
     </div>
   );
 }

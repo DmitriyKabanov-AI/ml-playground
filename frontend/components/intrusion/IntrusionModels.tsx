@@ -26,12 +26,17 @@ export function intrusionFamily(choice: IntrusionChoice): typeof families[number
   return "Другие";
 }
 
+// Hide only the train-prior baseline; keep its saved artifacts intact.
+export function isTrainPrior(name: string): boolean {
+  return /trainprior/.test(name.toLowerCase().replace(/[^a-z0-9]/g, ""));
+}
+
 // Match exact names only. A similarly named balanced or weighted model is a separate candidate.
 export function intrusionChoices(originals: BinaryModel[], lab: LabReport | null): IntrusionChoice[] {
   const choices = new Map<string, IntrusionChoice>();
   originals.forEach(model => choices.set(model.name, { name: model.name, original: model, labBest: false }));
   lab?.models.forEach(model => choices.set(model.name, { ...choices.get(model.name), name: model.name, lab: model, labBest: model.name === lab.best_model }));
-  return Array.from(choices.values());
+  return Array.from(choices.values()).filter(choice => !isTrainPrior(choice.name));
 }
 export function sourceFor(choice: IntrusionChoice, preferred: Source): Source {
   return choice[preferred === "report" ? "original" : "lab"] ? preferred : preferred === "report" ? "lab" : "report";
