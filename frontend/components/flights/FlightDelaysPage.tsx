@@ -292,7 +292,7 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
   return (
     <div id="flight-model-comparison" className="scroll-mt-24 min-w-0">
       <Card className="!p-4 space-y-3">
-        <CardTitle>Сравнение всех моделей · test</CardTitle>
+        <CardTitle>Сравнение всех моделей</CardTitle>
         <p className="text-xs text-slate-500">Оставленные модели и показатели страницы. Сохранённые тестовые результаты при зафиксированных порогах; стоимость пересчитывается по текущим ценам FP/FN ({unit}/1000). Для моделей без lab.json используются результаты report.json; выборки и пороги отдельных экспериментов могут различаться. «—» — нет данных. Выбор лучшей модели выполняется по validation, не по test.</p>
         <select aria-label="Сортировка моделей" className="rounded-lg border border-border bg-slate-500/5 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 max-w-full" value={sortKey} onChange={e => setSortKey(e.target.value as ComparisonKey)}>
           {FLIGHT_COMPARISON_METRICS.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
@@ -531,7 +531,7 @@ export default function FlightDelaysPage() {
   const unit = def.unit;
   const comparison = <ModelTable choices={choices} originals={originalModels} labReport={lab?.report ?? null}
     selectedName={selected.name} cfp={cfp} cfn={cfn} unit={unit} prevalence={report.meta.target_stats.prevalence} onSelect={selectChoice} />;
-  const flightView = { allowedNames, afterCharts: comparison };
+  const flightView = { allowedNames };
 
   // Use the already existing lab components for models without report.json
   // data. Do not invent a threshold sweep, a cost, or feature statistics.
@@ -548,6 +548,7 @@ export default function FlightDelaysPage() {
         </Card>
         {selector}
         <AllMetrics labModel={labOnly} testOnly={elastic} />
+        {comparison}
         <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
       </div>
     );
@@ -630,6 +631,8 @@ export default function FlightDelaysPage() {
         Sensitivity, Specificity, Precision, NPV, MCC и F0.5 / F2.0 (для «задержки» и «вовремя») — при пороге {(thr ?? model.threshold).toFixed(3)}; AP, Brier Score и Brier Skill Score от порога не зависят.
       </p>
 
+      {comparison}
+
       <div className="space-y-5 min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
         <CostExplorer
@@ -655,7 +658,6 @@ export default function FlightDelaysPage() {
         <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={datasetPrevalence} horizontal />
         <ImportanceCard items={model.feature_importance} />
       </div>
-      {!selected.labName && comparison}
       {adaptedModel && labOnly ? (
         <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
       ) : selected.labName ? (
