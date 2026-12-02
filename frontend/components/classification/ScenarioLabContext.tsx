@@ -350,14 +350,16 @@ export function OriginalMetrics({
   name,
   values,
   originalModel,
+  exactModel = false,
 }: {
   name: string;
+  exactModel?: boolean;
   values: Record<string, unknown>;
   originalModel?: Record<string, unknown>;
 }) {
   const state = useScenarioLab();
   const originalMatch = findLabModel(state?.report, name);
-  const selectedName = state?.chosen ?? originalMatch?.name ?? state?.report?.best_model ?? name;
+  const selectedName = exactModel ? name : state?.chosen ?? originalMatch?.name ?? state?.report?.best_model ?? name;
   const model = findLabModel(state?.report, selectedName);
 
   return (

@@ -1,5 +1,4 @@
 "use client";
-import { OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
 import { AllMetrics, OriginalMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import type { Model as LabModel, Report as LabReport } from "@/components/classification/labTypes";
@@ -9,7 +8,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine,
   LineChart, Line, CartesianGrid,
 } from "@/components/classification/charts/ScenarioCharts";
-import { Card } from "@/components/ui/Card";
+import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import {
   HeroCard, MetricTile, NarrativeCard, SparkRunCard, ImportanceCard,
@@ -213,85 +212,107 @@ function RateBars({
 }
 
 /* ---------- таблица моделей ---------- */
-function ModelTable({
-  models, selectedName, cfp, cfn, unit, onSelect,
-}: {
-  models: BinaryModel[];
+// Keep the comparison aligned with the twelve metric tiles and the hero cost.
+const FLIGHT_COMPARISON_METRICS = [
+  ["cost_per_1000", "Cost / 1000", true],
+  ["sensitivity", "Sensitivity / TPR", false],
+  ["precision", "Precision (+)", false],
+  ["average_precision", "Average Precision", false],
+  ["specificity", "Specificity / TNR", false],
+  ["npv", "NPV", false],
+  ["mcc", "MCC", false],
+  ["brier_score", "Brier Score", true],
+  ["f05", "F0.5 · задержка", false],
+  ["f2", "F2.0 · задержка", false],
+  ["brier_skill_score", "Brier Skill Score", false],
+  ["f05Neg", "F0.5 · вовремя", false],
+  ["f2Neg", "F2.0 · вовремя", false],
+] as const;
+
+type ComparisonKey = typeof FLIGHT_COMPARISON_METRICS[number][0];
+type ComparisonValues = Partial<Record<ComparisonKey, number | null>>;
+
+function comparisonValues(original: BinaryModel | undefined, lab: LabModel | undefined, cfp: number, cfn: number, prevalence: number): ComparisonValues {
+  // Use one experiment per row: lab test when available; original test otherwise.
+  if (lab) {
+    const saved = lab.test.metrics;
+    const matrix = lab.test.confusion_matrix;
+    const valid = matrix?.length === 2 && matrix.every(row => row.length === 2 && row.every(v => Number.isFinite(v) && v >= 0));
+    const counts = valid && matrix ? { tn: matrix[0][0], fp: matrix[0][1], fn: matrix[1][0], tp: matrix[1][1] } : undefined;
+    const derived = counts ? fullMetrics(counts) : undefined;
+    const curve = lab.test.probability?.[1];
+    return {
+      cost_per_1000: counts ? costPer1000(counts, cfp, cfn) : null,
+      sensitivity: saved.sensitivity ?? saved.recall ?? derived?.sensitivity,
+      precision: saved.precision ?? derived?.precision,
+      average_precision: saved.average_precision ?? curve?.average_precision,
+      specificity: saved.specificity ?? derived?.specificity,
+      npv: saved.npv ?? derived?.npv,
+      mcc: saved.mcc ?? derived?.mcc,
+      brier_score: saved.brier_score,
+      f05: saved.f05 ?? derived?.f05,
+      f2: saved.f2 ?? derived?.f2,
+      brier_skill_score: saved.brier_skill_score,
+      f05Neg: derived?.f05Neg,
+      f2Neg: derived?.f2Neg,
+    };
+  }
+  if (!original) return {};
+  const counts = original.confusion_counts;
+  const derived = fullMetrics(counts);
+  return { ...derived, cost_per_1000: costPer1000(counts, cfp, cfn),
+    average_precision: getAp(original), brier_score: getBrier(original),
+    brier_skill_score: brierSkill(getBrier(original), prevalence) };
+}
+
+function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, unit, prevalence, onSelect }: {
+  choices: FlightModelChoice[];
+  originals: BinaryModel[];
+  labReport: LabReport | null;
   selectedName: string;
   cfp: number;
   cfn: number;
   unit: string;
-  onSelect: (name: string) => void;
+  prevalence: number;
+  onSelect: (choice: FlightModelChoice) => void;
 }) {
-  const rows = [...models].sort(
-    (a, b) =>
-      Number(a.is_baseline) - Number(b.is_baseline) ||
-      costPer1000(a.confusion_counts, cfp, cfn) - costPer1000(b.confusion_counts, cfp, cfn)
-  );
+  const [sortKey, setSortKey] = useState<ComparisonKey>("cost_per_1000");
+  const sortColumn = FLIGHT_COMPARISON_METRICS.find(([key]) => key === sortKey)!;
+  const columns = [sortColumn, ...FLIGHT_COMPARISON_METRICS.filter(([key]) => key !== sortKey)];
+  const rows = choices.map(choice => {
+    const lab = labReport?.models.find(candidate => candidate.name === choice.labName);
+    const original = choice.originalIndex === undefined ? undefined : originals[choice.originalIndex];
+    return { choice, source: lab ? "lab.json" : "report.json", values: comparisonValues(original, lab, cfp, cfn, prevalence) };
+  }).sort((a, b) => {
+    const x = a.values[sortKey], y = b.values[sortKey];
+    if (typeof x !== "number" || !Number.isFinite(x)) return typeof y === "number" && Number.isFinite(y) ? 1 : 0;
+    if (typeof y !== "number" || !Number.isFinite(y)) return -1;
+    return sortColumn[2] ? x - y : y - x;
+  });
   return (
-    <Card>
-      <SectionTitle>Модели · цена на тесте при их порогах</SectionTitle>
-      <div className="mt-4 overflow-x-auto scrollbar-thin">
-        <table className="w-full text-sm whitespace-nowrap">
-          <thead className="text-xs text-slate-500 border-b border-border">
-            <tr>
-              <th className="text-left py-2">Model</th>
-              <th className="text-right">Порог</th>
-              <th className="text-right">{unit}/1000</th>
-              <th className="text-right px-2">Sensitivity</th>
-              <th className="text-right px-2">Specificity</th>
-              <th className="text-right px-2">Precision</th>
-              <th className="text-right px-2">NPV</th>
-              <th className="text-right px-2">MCC</th>
-              <th className="text-right px-2">AP</th>
-              <th className="text-right px-2">Brier</th>
-              <th className="text-right">Train</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((m) => {
-              const c = costPer1000(m.confusion_counts, cfp, cfn);
-              const d = fullMetrics(m.confusion_counts);
-              const active = m.name === selectedName;
-              return (
-                <tr
-                  key={m.name}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onSelect(m.name)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onSelect(m.name);
-                    }
-                  }}
-                  className={`border-b border-border/50 cursor-pointer transition-colors hover:bg-indigo-500/[0.07] ${active ? "bg-indigo-500/5" : ""}`}
-                >
-                  <td className="py-2">
-                    {m.name}
-                    {m.is_baseline && <Badge tone="danger" className="ml-2">baseline</Badge>}
-                    {active && <Badge tone="info" className="ml-2">selected</Badge>}
-                  </td>
-                  <td className="text-right font-mono">{m.threshold.toFixed(3)}</td>
-                  <td className="text-right font-mono font-bold">{fmtInt(c)}</td>
-                  <td className="text-right font-mono px-2">{fmtPct(d.sensitivity)}</td>
-                  <td className="text-right font-mono px-2">{fmtPct(d.specificity)}</td>
-                  <td className="text-right font-mono px-2">{fmtPct(d.precision)}</td>
-                  <td className="text-right font-mono px-2">{fmtPct(d.npv)}</td>
-                  <td className="text-right font-mono px-2">{fmtNum(d.mcc)}</td>
-                  <td className="text-right font-mono px-2">{fmtNum(getAp(m), 4)}</td>
-                  <td className="text-right font-mono px-2">{fmtNum(getBrier(m), 4)}</td>
-                  <td className="text-right font-mono text-slate-500">{isNum(m.train_seconds) ? `${m.train_seconds.toFixed(0)} с` : "—"}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-[11px] text-slate-500 mt-2">
-        Клик по строке — переключить модель в шапке страницы, метриках и графиках.
-      </p>
-    </Card>
+    <div id="flight-model-comparison" className="scroll-mt-24 min-w-0">
+      <Card className="!p-4 space-y-3">
+        <CardTitle>Сравнение всех моделей · test</CardTitle>
+        <p className="text-xs text-slate-500">Оставленные модели и показатели страницы. Сохранённые тестовые результаты при зафиксированных порогах; стоимость пересчитывается по текущим ценам FP/FN ({unit}/1000). Для моделей без lab.json используются результаты report.json; выборки и пороги отдельных экспериментов могут различаться. «—» — нет данных. Выбор лучшей модели выполняется по validation, не по test.</p>
+        <select aria-label="Сортировка моделей" className="rounded-lg border border-border bg-slate-500/5 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 max-w-full" value={sortKey} onChange={e => setSortKey(e.target.value as ComparisonKey)}>
+          {FLIGHT_COMPARISON_METRICS.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
+        </select>
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-xs">
+            <thead><tr><th className="text-left p-2 sticky left-0 bg-slate-100 dark:bg-slate-900">Модель</th>{columns.map(([key, title]) => <th key={key} className="p-2 whitespace-nowrap text-right">{title}</th>)}</tr></thead>
+            <tbody>{rows.map(({ choice, source, values }) => (
+              <tr key={choice.name} className={`border-t border-border ${choice.name === selectedName ? "bg-indigo-500/5" : ""}`}>
+                <td className="p-2 whitespace-nowrap font-semibold sticky left-0 bg-slate-100 dark:bg-slate-900"><button type="button" className={choice.name === selectedName ? "text-primary-500" : "hover:text-primary-500"} onClick={() => onSelect(choice)}>{choice.name}{choice.is_best ? " ★" : ""}</button><span className="block text-[10px] font-normal text-slate-500">{source}</span></td>
+                {columns.map(([key]) => {
+                  const value = values[key];
+                  return <td key={key} className="p-2 font-mono text-right">{typeof value === "number" && Number.isFinite(value) ? fmtNum(value, 4) : "—"}</td>;
+                })}
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
   );
 }
 
@@ -320,7 +341,7 @@ function flightModelChoices(models: BinaryModel[], labReport: LabReport | null):
     choices.set(model.name, { ...existing, name: model.name, labName: model.name,
       is_best: model.name === labReport.best_model || !!existing?.is_best });
   });
-  return Array.from(choices.values());
+  return Array.from(choices.values()).filter(isVisibleFlightModel);
 }
 
 function flightModelFamily(model: FlightModelChoice): FlightModelFamily {
@@ -334,6 +355,13 @@ function flightModelFamily(model: FlightModelChoice): FlightModelFamily {
   return "Другие";
 }
 
+function isVisibleFlightModel(model: FlightModelChoice) {
+  const family = flightModelFamily(model);
+  return family !== "Bayes" &&
+    !(family === "Baseline" && /^train\s+prior$/i.test(model.name.replace(/^Baseline\s*[·:–—-]\s*/i, "").trim())) &&
+    !(family === "Деревья" && /^RF\s*[·:–—-]\s*balanced\s+sample\s+weights$/i.test(model.name.trim()));
+}
+
 function FlightModelSelector({ choices, selected, onSelect }: {
   choices: FlightModelChoice[];
   selected: FlightModelChoice;
@@ -341,11 +369,7 @@ function FlightModelSelector({ choices, selected, onSelect }: {
 }) {
   const groups = FLIGHT_MODEL_FAMILIES.map((family) => ({
     family,
-    items: choices.filter((model) =>
-      flightModelFamily(model) === family &&
-      !(family === "Baseline" && /^train\s+prior$/i.test(model.name.replace(/^Baseline\s*[·:–—-]\s*/i, "").trim())) &&
-      !(family === "Деревья" && /^RF\s*[·:–—-]\s*balanced\s+sample\s+weights$/i.test(model.name.trim()))
-    ),
+    items: choices.filter((model) => flightModelFamily(model) === family),
   })).filter(({ family, items }) => family !== "Bayes" && (family !== "Другие" || items.length > 0));
   const activeFamily = flightModelFamily(selected);
   const activeItems = groups.find(({ family }) => family === activeFamily)?.items ?? [];
@@ -475,9 +499,9 @@ export default function FlightDelaysPage() {
   const defaultIdx = Math.max(0, originalModels.findIndex((m) => m.is_best));
   const choices = flightModelChoices(originalModels, lab?.report ?? null);
   const fallback = choices.find((choice) => choice.originalIndex === (modelIdx ?? defaultIdx)) ?? choices[0];
-  // The comparison table in LabDashboard uses the same context selection.
+  // Both the family selector and comparison table use the same context selection.
   const selected = choices.find((choice) => choice.labName && choice.labName === lab?.chosen) ?? fallback;
-  const idx = selected.originalIndex ?? modelIdx ?? defaultIdx;
+  const idx = selected.originalIndex ?? fallback.originalIndex ?? defaultIdx;
   const thr = thresholdSelection?.name === selected.name ? thresholdSelection.value : null;
   const setThr = (value: number | null) => setThresholdSelection({ name: selected.name, value });
   const selectChoice = (choice: FlightModelChoice) => {
@@ -495,16 +519,30 @@ export default function FlightDelaysPage() {
   const gbtCompact = isGbtCompact(selected.name);
   const useOriginalLayout = elastic || decisionTree || gbtCompact;
   const adaptedModel = useOriginalLayout && labOnly ? flightTestModel(labOnly, lab?.report?.best_model ?? null) : undefined;
+  const allowedNames = choices.map(choice => choice.name);
   const models = adaptedModel
-    ? (lab?.report?.models ?? []).filter((candidate) => !/^baseline\s*[·:–—-]\s*train\s+prior$/i.test(candidate.name)).map((candidate) => flightTestModel(candidate, lab?.report?.best_model ?? null)).filter((candidate): candidate is BinaryModel => !!candidate)
-    : originalModels;
+    ? (lab?.report?.models ?? []).filter(candidate => allowedNames.includes(candidate.name)).map((candidate) => flightTestModel(candidate, lab?.report?.best_model ?? null)).filter((candidate): candidate is BinaryModel => !!candidate)
+    : originalModels.filter(candidate => allowedNames.includes(candidate.name));
   const model = adaptedModel ?? originalModels[idx];
+
+  const def = report.meta.costs;
+  const cfp = costs?.fp ?? def.fp;
+  const cfn = costs?.fn ?? def.fn;
+  const unit = def.unit;
+  const comparison = <ModelTable choices={choices} originals={originalModels} labReport={lab?.report ?? null}
+    selectedName={selected.name} cfp={cfp} cfn={cfn} unit={unit} prevalence={report.meta.target_stats.prevalence} onSelect={selectChoice} />;
+  const flightView = { allowedNames, afterCharts: comparison };
+  const verticalStyle = <style>{String.raw`
+    .flight-vertical-charts .lg\:grid-cols-2,
+    .flight-vertical-charts .xl\:grid-cols-2 { grid-template-columns: minmax(0, 1fr) !important; }
+  `}</style>;
 
   // Use the already existing lab components for models without report.json
   // data. Do not invent a threshold sweep, a cost, or feature statistics.
   if (labOnly && !adaptedModel) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-6 flight-vertical-charts min-w-0">
+        {verticalStyle}
         <Card>
           <p className="text-xs uppercase text-slate-500">Flight Delays · lab.json</p>
           <h2 className="mt-2 text-2xl font-bold">{labOnly.name}</h2>
@@ -515,16 +553,10 @@ export default function FlightDelaysPage() {
         </Card>
         {selector}
         <AllMetrics labModel={labOnly} testOnly={elastic} />
-        <div id="flight-model-comparison" className="scroll-mt-24">
-          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} />
-        </div>
+        <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
       </div>
     );
   }
-  const def = report.meta.costs;
-  const cfp = costs?.fp ?? def.fp;
-  const cfn = costs?.fn ?? def.fn;
-  const unit = def.unit;
   const updateCosts = (patch: Partial<{ fp: number; fn: number }>) => {
     setCosts((current) => ({
       fp: current?.fp ?? def.fp,
@@ -551,11 +583,6 @@ export default function FlightDelaysPage() {
   const onTimePct = 100 - delayPct;
   const delayPer1000 = Math.round(delayShare * 1000);
   const onTimePer1000 = 1000 - delayPer1000;
-
-  const select = (i: number) => {
-    const choice = choices.find((candidate) => candidate.originalIndex === i);
-    if (choice) selectChoice(choice);
-  };
 
   return (
     <div className="space-y-6">
@@ -608,7 +635,9 @@ export default function FlightDelaysPage() {
         Sensitivity, Specificity, Precision, NPV, MCC и F0.5 / F2.0 (для «задержки» и «вовремя») — при пороге {(thr ?? model.threshold).toFixed(3)}; AP, Brier Score и Brier Skill Score от порога не зависят.
       </p>
 
-      <div className="grid lg:grid-cols-2 gap-5">
+      <div className="space-y-5 flight-vertical-charts min-w-0">
+      {verticalStyle}
+      <div className="grid grid-cols-1 gap-5">
         <CostExplorer
           model={model} models={models} cfp={cfp} cfn={cfn} unit={unit}
           setCfp={(v) => updateCosts({ fp: v })} setCfn={(v) => updateCosts({ fn: v })}
@@ -626,30 +655,45 @@ export default function FlightDelaysPage() {
 
       <BrierScoreCard models={models} selectedName={model.name} prevalence={prevalence} />
 
-      <div className="grid lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-5">
         <RateBars title="Доля задержек по часу вылета" data={report.eda.by_hour} xKey="dep_hour" prevalence={datasetPrevalence} fmtX={(v) => `${v}`} />
         <RateBars title="Доля задержек по месяцам" data={report.eda.by_month} xKey="month" prevalence={datasetPrevalence} fmtX={(v) => MONTHS[Number(v) - 1] ?? String(v)} />
       </div>
       <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={datasetPrevalence} horizontal />
 
       <ImportanceCard items={model.feature_importance} />
-      <div id="flight-model-comparison" className="scroll-mt-24">
-        <ModelTable
-          models={models}
-          selectedName={model.name}
-          cfp={cfp}
-          cfn={cfn}
-          unit={unit}
-          onSelect={(name) => {
-            if (adaptedModel) {
-              const choice = choices.find((candidate) => candidate.name === name);
-              if (choice) selectChoice(choice);
-            } else {
-              const i = originalModels.findIndex((mm) => mm.name === name);
-              if (i >= 0) select(i);
-            }
+      {!selected.labName && comparison}
+      {adaptedModel && labOnly ? (
+        <section className="space-y-5 pt-4 border-t border-border">
+          <h2 className="text-xl font-bold">Дополнительные модели, метрики и графики</h2>
+          <AllMetrics labModel={labOnly} testOnly={elastic} values={{
+            ...m, ...counts, threshold: thr ?? model.threshold,
+            average_precision: getAp(model), brier_score: brier, brier_skill_score: bss,
+            cost_per_1000: cost, roc_auc: model.roc_auc, pr_auc: model.pr_auc,
+          }} heading="Текущие значения · test" />
+          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
+        </section>
+      ) : <section className="space-y-5 pt-4 border-t border-border">
+        <h2 className="text-xl font-bold">Дополнительные модели, метрики и графики</h2>
+        <p className="text-xs text-slate-500">{selected.labName ? <>Отдельный эксперимент lab.json: <b>{selected.labName}</b>. Результаты lab.json показываются отдельно от исходного report.json: параметры, выборки и пороги могут отличаться.</> : "Для этой модели отображаются доступные исходные результаты report.json; графики другой модели не подставляются."}</p>
+        <OriginalMetrics
+          originalModel={model as unknown as Record<string, unknown>}
+          name={model.name}
+          exactModel
+          values={{
+            ...m,
+            ...counts,
+            threshold: thr ?? model.threshold,
+            average_precision: getAp(model),
+            brier_score: brier,
+            brier_skill_score: bss,
+            cost_per_1000: cost,
+            roc_auc: model.roc_auc,
+            pr_auc: model.pr_auc,
           }}
         />
+        {selected.labName ? <LabDashboard key={`flight_delays-${selected.labName}`} task="flight_delays" heading="Flight Delays" initialModel={selected.labName} embedded flightView={flightView} /> : null}
+      </section>}
       </div>
 
       <SparkRunCard spark={report.meta.spark} />
@@ -665,33 +709,7 @@ export default function FlightDelaysPage() {
         ]}
         rules={n.rules}
       />
-      {adaptedModel && labOnly ? (
-        <section className="space-y-5 pt-4 border-t border-border">
-          <h2 className="text-xl font-bold">Дополнительные модели, метрики и графики</h2>
-          <AllMetrics labModel={labOnly} testOnly={elastic} values={{
-            ...m, ...counts, threshold: thr ?? model.threshold,
-            average_precision: getAp(model), brier_score: brier, brier_skill_score: bss,
-            cost_per_1000: cost, roc_auc: model.roc_auc, pr_auc: model.pr_auc,
-          }} heading="Текущие значения · test" />
-          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} />
-        </section>
-      ) : <OriginalExtraGraphs task="flight_delays" heading="Flight Delays" name={model.name}>
-        <OriginalMetrics
-          originalModel={model as unknown as Record<string, unknown>}
-          name={model.name}
-          values={{
-            ...m,
-            ...counts,
-            threshold: thr ?? model.threshold,
-            average_precision: getAp(model),
-            brier_score: brier,
-            brier_skill_score: bss,
-            cost_per_1000: cost,
-            roc_auc: model.roc_auc,
-            pr_auc: model.pr_auc,
-          }}
-        />
-      </OriginalExtraGraphs>}
+
     </div>
   );
 }
