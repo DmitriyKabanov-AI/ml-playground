@@ -1,7 +1,6 @@
 "use client";
-import { OriginalMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
+import { useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
-import { Disclosure } from "@/components/classification/Disclosure";
 import { IntrusionModelSelector, IntrusionComparisonTable, intrusionChoices, intrusionRun, intrusionFormat, isTrainPrior, type Source } from "./IntrusionModels";
 import { useState } from "react";
 import {
@@ -123,7 +122,6 @@ export default function IntrusionPage() {
   const hasOverlap = choices.some(choice => choice.original && choice.lab);
   const currentThreshold = model ? (thr ?? model.threshold) : v.threshold;
   const val = (key: string) => intrusionFormat(key, v[key]);
-  const allMetrics = model && d && counts ? { ...d, ...counts, threshold: currentThreshold, roc_auc: model.roc_auc, pr_auc: model.pr_auc } : {};
 
   return (
     <div className="space-y-6 min-w-0">
@@ -192,7 +190,6 @@ export default function IntrusionPage() {
         <FamilyDistribution families={report.eda.families} />
         <IntrusionModelComparison models={models} selectedName={model?.name ?? ""} />
       </div>
-      {model && counts && <Disclosure title="Все рассчитанные метрики · report.json" description="Исходные показатели, результаты по классам и сохранённые пороги." render={() => <OriginalMetrics exactModel originalModel={model as unknown as Record<string, unknown>} name={model.name} values={allMetrics} />} />}
       <section className="space-y-5">
         <h2 className="text-base font-semibold">Данные, методология и Spark · report.json</h2>
         <SparkRunCard spark={report.meta.spark} />
