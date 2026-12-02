@@ -409,7 +409,7 @@ function FlightModelSelector({ choices, selected, onSelect }: {
   );
 }
 
-/* Elastic Net and Decision Tree may be stored only in lab.json. Convert their
+/* Elastic Net, Decision Tree and GBT compact may be stored only in lab.json. Convert their
    own test evaluation to the original binary-report UI shape. No validation
    results or metrics of another model are substituted. */
 function isElasticNet(name: string) {
@@ -418,6 +418,10 @@ function isElasticNet(name: string) {
 
 function isDecisionTree(name: string) {
   return /^decisiontree$/i.test(name.replace(/[^a-z0-9]/gi, ""));
+}
+
+function isGbtCompact(name: string) {
+  return /^gbtcompact$/i.test(name.replace(/[^a-z0-9]/gi, ""));
 }
 
 function flightTestModel(source: LabModel, best: string | null): BinaryModel | undefined {
@@ -488,7 +492,8 @@ export default function FlightDelaysPage() {
 
   const elastic = isElasticNet(selected.name);
   const decisionTree = isDecisionTree(selected.name);
-  const useOriginalLayout = elastic || decisionTree;
+  const gbtCompact = isGbtCompact(selected.name);
+  const useOriginalLayout = elastic || decisionTree || gbtCompact;
   const adaptedModel = useOriginalLayout && labOnly ? flightTestModel(labOnly, lab?.report?.best_model ?? null) : undefined;
   const models = adaptedModel
     ? (lab?.report?.models ?? []).filter((candidate) => !/^baseline\s*[·:–—-]\s*train\s+prior$/i.test(candidate.name)).map((candidate) => flightTestModel(candidate, lab?.report?.best_model ?? null)).filter((candidate): candidate is BinaryModel => !!candidate)
@@ -506,7 +511,7 @@ export default function FlightDelaysPage() {
           <p className="mt-2 text-xs text-slate-500">
             Дополнительно обученная модель · сохранённые результаты отдельного эксперимента lab.json.
           </p>
-          {useOriginalLayout && <p className="mt-2 text-xs text-amber-500">В тестовом отчёте отсутствует полный набор счётчиков, порогов или вероятностных кривых для калькулятора {decisionTree ? "RandomForest" : "LogReg"}. Ниже показаны все доступные результаты без подстановки данных другой модели.</p>}
+          {useOriginalLayout && <p className="mt-2 text-xs text-amber-500">В тестовом отчёте отсутствует полный набор счётчиков, порогов или вероятностных кривых для калькулятора {gbtCompact ? "GBT" : decisionTree ? "RandomForest" : "LogReg"}. Ниже показаны все доступные результаты без подстановки данных другой модели.</p>}
         </Card>
         {selector}
         <AllMetrics labModel={labOnly} testOnly={elastic} />
