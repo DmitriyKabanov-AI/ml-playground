@@ -2,6 +2,7 @@
 import { OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
 import { ExtendedModelChoices, OriginalMetrics } from "@/components/classification/ScenarioLabContext";
 import { useMemo, useState } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine,
   LineChart, Line, CartesianGrid,
@@ -9,7 +10,7 @@ import {
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import {
-  HeroCard, MetricTile, ModelChips, NarrativeCard, SparkRunCard, ImportanceCard,
+  HeroCard, MetricTile, NarrativeCard, SparkRunCard, ImportanceCard,
   BinaryConfusion, SectionTitle, ReportError, ReportSkeleton, PALETTE,
 } from "@/components/classification/original/reportUi";
 import { FBetaThresholdCard } from "@/components/classification/original/FBetaThresholdCard";
@@ -292,6 +293,92 @@ function ModelTable({
   );
 }
 
+/* ---------- выбор семейства и обученной модели ---------- */
+const FLIGHT_MODEL_FAMILIES = ["Baseline", "Линейные", "Деревья", "Бустинг", "Bayes", "Другие"] as const;
+type FlightModelFamily = typeof FLIGHT_MODEL_FAMILIES[number];
+
+function flightModelFamily(model: BinaryModel): FlightModelFamily {
+  const name = model.name.toLowerCase();
+  const compact = name.replace(/[^a-zа-яё0-9]/g, "");
+  if (model.is_baseline || /baseline|dummy|trainprior|всегда/.test(compact)) return "Baseline";
+  if (/logreg|logistic|elasticnet|linear|linearsvc|sgd/.test(compact)) return "Линейные";
+  if (/gbt|gradientboost|gradboost|xgboost|lightgbm|catboost|adaboost|histgradient|boosting/.test(compact)) return "Бустинг";
+  if (/decisiontree|randomforest|extratrees/.test(compact) || /^rf(?:\b|[ ·_-])/.test(name) || compact === "rf") return "Деревья";
+  if (/bayes|gaussiannb|multinomialnb|bernoullinb|naivebayes/.test(compact) || compact === "nb") return "Bayes";
+  return "Другие";
+}
+
+function FlightModelSelector({ models, idx, onSelect }: {
+  models: BinaryModel[];
+  idx: number;
+  onSelect: (i: number) => void;
+}) {
+  const groups = FLIGHT_MODEL_FAMILIES.map((family) => ({
+    family,
+    items: models.map((model, i) => ({ model, i })).filter(({ model }) => flightModelFamily(model) === family),
+  })).filter(({ family, items }) => family !== "Другие" || items.length > 0);
+  const activeFamily = flightModelFamily(models[idx]);
+  const activeItems = groups.find(({ family }) => family === activeFamily)?.items ?? [];
+
+  return (
+    <div className="space-y-4" aria-label="Выбор модели Flight Delays">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="group" aria-label="Семейство моделей" className="flex w-full min-w-0 flex-wrap items-stretch gap-1 rounded-xl border border-border p-1 sm:w-auto sm:flex-[0_1_72%] sm:flex-nowrap">
+          {groups.map(({ family, items }) => {
+            const active = family === activeFamily;
+            const best = items.some(({ model }) => model.is_best);
+            return (
+              <button
+                key={family}
+                type="button"
+                aria-pressed={active}
+                disabled={!items.length}
+                title={!items.length ? "В исходном отчёте нет обученных моделей этого семейства" : undefined}
+                onClick={() => {
+                  if (active || !items.length) return;
+                  const next = items.find(({ model }) => model.is_best) ?? items[0];
+                  onSelect(next.i);
+                }}
+                className={`min-w-[5rem] flex-1 rounded-lg px-3 py-2 text-sm font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${
+                  active
+                    ? "bg-gradient-to-b from-indigo-400 to-indigo-600 text-white shadow-lg shadow-indigo-500/30"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-500/10 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                }`}
+              >
+                {family}{best && <span className="ml-1" aria-label="лучшая модель">★</span>}
+              </button>
+            );
+          })}
+        </div>
+        <a
+          href="#flight-model-comparison"
+          className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-border px-4 py-3 text-sm font-semibold text-slate-600 transition-all hover:border-indigo-500/50 hover:text-indigo-500 dark:text-slate-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400"
+        >
+          <ArrowLeftRight size={18} aria-hidden="true" /> Сравнить
+        </a>
+      </div>
+      <div role="group" aria-label={`Модели: ${activeFamily}`} className="flex flex-wrap gap-2">
+        {activeItems.map(({ model, i }) => (
+          <button
+            type="button"
+            key={model.name}
+            aria-pressed={i === idx}
+            onClick={() => onSelect(i)}
+            className={`rounded-full border px-5 py-2 text-sm font-medium transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${
+              i === idx
+                ? "border-indigo-500 bg-gradient-to-b from-indigo-400 to-indigo-600 text-white shadow-lg shadow-indigo-500/30"
+                : "border-border text-slate-600 hover:border-indigo-500/50 dark:text-slate-400"
+            }`}
+          >
+            {activeFamily === "Baseline" ? model.name.replace(/^Baseline\s*[·:–—-]\s*/i, "") : model.name}
+            {model.is_best && <span className="ml-1" aria-label="лучшая модель">★</span>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- страница ---------- */
 export default function FlightDelaysPage() {
   const { report, error } = useReport<FlightsReport>(REPORT_SLUGS.flights);
@@ -363,7 +450,7 @@ export default function FlightDelaysPage() {
         <Badge tone="info">{report.meta.n_features} признаков</Badge>
       </div>
 
-      <ModelChips models={models} idx={idx} onSelect={select} />
+      <FlightModelSelector models={models} idx={idx} onSelect={select} />
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <MetricTile label="Sensitivity" value={fmtPct(m.sensitivity)} tone="text-emerald-500" sub="TP / (TP + FN) · доля пойманных задержек" hint="Sensitivity = Recall = TPR" />
         <MetricTile label="Precision" value={fmtPct(m.precision)} sub="TP / (TP + FP) · доля верных тревог" hint="Precision = PPV" />
@@ -407,17 +494,19 @@ export default function FlightDelaysPage() {
       <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={prevalence} horizontal />
 
       <ImportanceCard items={model.feature_importance} />
-      <ModelTable
-        models={models}
-        selectedName={model.name}
-        cfp={cfp}
-        cfn={cfn}
-        unit={unit}
-        onSelect={(name) => {
-          const i = models.findIndex((mm) => mm.name === name);
-          if (i >= 0) select(i);
-        }}
-      />
+      <div id="flight-model-comparison" className="scroll-mt-24">
+        <ModelTable
+          models={models}
+          selectedName={model.name}
+          cfp={cfp}
+          cfn={cfn}
+          unit={unit}
+          onSelect={(name) => {
+            const i = models.findIndex((mm) => mm.name === name);
+            if (i >= 0) select(i);
+          }}
+        />
+      </div>
 
       <SparkRunCard spark={report.meta.spark} />
 
