@@ -532,17 +532,12 @@ export default function FlightDelaysPage() {
   const comparison = <ModelTable choices={choices} originals={originalModels} labReport={lab?.report ?? null}
     selectedName={selected.name} cfp={cfp} cfn={cfn} unit={unit} prevalence={report.meta.target_stats.prevalence} onSelect={selectChoice} />;
   const flightView = { allowedNames, afterCharts: comparison };
-  const verticalStyle = <style>{String.raw`
-    .flight-vertical-charts .lg\:grid-cols-2,
-    .flight-vertical-charts .xl\:grid-cols-2 { grid-template-columns: minmax(0, 1fr) !important; }
-  `}</style>;
 
   // Use the already existing lab components for models without report.json
   // data. Do not invent a threshold sweep, a cost, or feature statistics.
   if (labOnly && !adaptedModel) {
     return (
-      <div className="space-y-6 flight-vertical-charts min-w-0">
-        {verticalStyle}
+      <div className="space-y-6 min-w-0">
         <Card>
           <p className="text-xs uppercase text-slate-500">Flight Delays · lab.json</p>
           <h2 className="mt-2 text-2xl font-bold">{labOnly.name}</h2>
@@ -635,9 +630,8 @@ export default function FlightDelaysPage() {
         Sensitivity, Specificity, Precision, NPV, MCC и F0.5 / F2.0 (для «задержки» и «вовремя») — при пороге {(thr ?? model.threshold).toFixed(3)}; AP, Brier Score и Brier Skill Score от порога не зависят.
       </p>
 
-      <div className="space-y-5 flight-vertical-charts min-w-0">
-      {verticalStyle}
-      <div className="grid grid-cols-1 gap-5">
+      <div className="space-y-5 min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
         <CostExplorer
           model={model} models={models} cfp={cfp} cfn={cfn} unit={unit}
           setCfp={(v) => updateCosts({ fp: v })} setCfn={(v) => updateCosts({ fn: v })}
@@ -655,13 +649,12 @@ export default function FlightDelaysPage() {
 
       <BrierScoreCard models={models} selectedName={model.name} prevalence={prevalence} />
 
-      <div className="grid grid-cols-1 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
         <RateBars title="Доля задержек по часу вылета" data={report.eda.by_hour} xKey="dep_hour" prevalence={datasetPrevalence} fmtX={(v) => `${v}`} />
         <RateBars title="Доля задержек по месяцам" data={report.eda.by_month} xKey="month" prevalence={datasetPrevalence} fmtX={(v) => MONTHS[Number(v) - 1] ?? String(v)} />
+        <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={datasetPrevalence} horizontal />
+        <ImportanceCard items={model.feature_importance} />
       </div>
-      <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={datasetPrevalence} horizontal />
-
-      <ImportanceCard items={model.feature_importance} />
       {!selected.labName && comparison}
       {adaptedModel && labOnly ? (
         <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
