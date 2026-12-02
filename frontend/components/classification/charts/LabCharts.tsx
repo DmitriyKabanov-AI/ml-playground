@@ -4,12 +4,12 @@ import { EChart } from "./EChart";
 import { LazyPlot } from "./LazyPlot";
 import { axis, base, palette, format } from "./options";
 import type { EChartsOption } from "echarts";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 type Point=Record<string,number|null>;
 type Row=Record<string,string|number|null>;
-export function Lines({name,data,x,keys,diagonal=false,reference,unit=false}:{name:string;data:Point[];x:string;keys:string[];diagonal?:boolean;reference?:number;unit?:boolean}) {
+export function Lines({name,data,x,keys,diagonal=false,reference,unit=false,intro}:{name:string;data:Point[];x:string;keys:string[];diagonal?:boolean;reference?:number;unit?:boolean;intro?:ReactNode}) {
  const makeOption=():EChartsOption=>({...base,xAxis:{...axis,type:"value",name:x,nameLocation:"middle",nameGap:24,min:unit?0:undefined,max:unit?1:undefined,scale:!unit},yAxis:{...axis,type:"value",min:unit?0:undefined,max:unit?1:undefined,scale:!unit},series:[...keys.map((k,i)=>({name:k.replace(/_/g," "),type:"line" as const,data:data.filter(r=>r[x]!=null&&Number.isFinite(r[x])).map(r=>[r[x],r[k]??null]),showSymbol:false,connectNulls:false,lineStyle:{width:2.2,color:palette[i%palette.length]},...(i===0&&reference!=null?{markLine:{silent:true,symbol:"none",lineStyle:{color:"#94a3b8",type:"dashed" as const},data:[{yAxis:reference}],label:{show:true}}}: {})})),...(diagonal?[{name:"Baseline",type:"line" as const,data:[[0,0],[1,1]],showSymbol:false,lineStyle:{type:"dashed" as const,color:"#94a3b8"}}]:[])]});
- return <Card><CardTitle>{name}</CardTitle>{data.length&&keys.length?<LazyPlot height={300} render={()=> <EChart option={makeOption()} height={300} label={name}/>}/>:<p className="text-xs text-slate-500 mt-4">Нет данных для этого графика.</p>}</Card>;
+ return <Card>{intro}<CardTitle className={intro?"mt-5":undefined}>{name}</CardTitle>{data.length&&keys.length?<LazyPlot height={300} render={()=> <EChart option={makeOption()} height={300} label={name}/>}/>:<p className="text-xs text-slate-500 mt-4">Нет данных для этого графика.</p>}</Card>;
 }
 export function Bars({name,data,keys}:{name:string;data:Row[];keys:string[]}) {
  const horizontal=data.length>8||data.some(r=>String(r.name).length>20);
