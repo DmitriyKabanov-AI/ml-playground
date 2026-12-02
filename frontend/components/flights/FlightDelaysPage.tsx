@@ -2,7 +2,7 @@
 import { AllMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import type { Model as LabModel, Report as LabReport } from "@/components/classification/labTypes";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine,
@@ -287,42 +287,18 @@ function comparisonFormat(v: number | null | undefined, key: ComparisonKey, unit
   return fmtNum(v, 4);
 }
 
-function comparisonSquircle(w: number, h: number, r: number, k = 5) {
-  return `path("M ${w-r} 0 C ${w-k} 0 ${w} ${k} ${w} ${r} C ${w} ${h-k} ${w-k} ${h} ${w-r} ${h} L ${r} ${h} C ${k} ${h} 0 ${h-k} 0 ${r} C 0 ${k} ${k} 0 ${r} 0 Z")`;
-}
-
 function ComparisonSpinLabel({ label, subtitle, active = false, onSelect, filterId }: {
-  label: string; subtitle?: string; active?: boolean; onSelect?: () => void; filterId: string;
+  label: string; subtitle?: string; active?: boolean; onSelect: () => void; filterId: string;
 }) {
-  const face = useRef<HTMLSpanElement>(null);
-  const border = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const f = face.current, b = border.current;
-    if (!f || !b) return;
-    const measure = () => {
-      const w = Math.ceil(f.offsetWidth), h = f.offsetHeight;
-      if (!w || !h) return;
-      f.style.clipPath = comparisonSquircle(w, h, h / 2);
-      b.style.clipPath = comparisonSquircle(w + 6, h + 6, h / 2 + 3);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(f);
-    return () => observer.disconnect();
-  }, []);
-  const content = <>
-    <span aria-hidden="true" className="mc-spin mc-spin-blur" style={{ filter: `blur(2em) url(#${filterId}-1)` }} />
-    <span aria-hidden="true" className="mc-spin mc-spin-intense" style={{ filter: `blur(.25em) url(#${filterId}-2)` }} />
-    <span ref={border} className="mc-border">
-      <span aria-hidden="true" className="mc-spin mc-spin-inside" style={{ filter: `blur(2px) url(#${filterId}-3)` }} />
-      <span ref={face} className="mc-face"><b>{label}</b>{subtitle && <small>{subtitle}</small>}</span>
-    </span>
-  </>;
-  return onSelect ? (
-    <button type="button" aria-pressed={active} onClick={e => { e.stopPropagation(); onSelect(); }} className="mc-btn">{content}</button>
-  ) : (
-    <span className="mc-btn mc-heading">{content}</span>
+  return (
+    <button type="button" aria-pressed={active} onClick={e => { e.stopPropagation(); onSelect(); }} className="mc-btn">
+      <span aria-hidden="true" className="mc-spin mc-spin-blur" style={{ filter: `blur(2em) url(#${filterId}-1)` }} />
+      <span aria-hidden="true" className="mc-spin mc-spin-intense" style={{ filter: `blur(.25em) url(#${filterId}-2)` }} />
+      <span className="mc-border">
+        <span aria-hidden="true" className="mc-spin mc-spin-inside" style={{ filter: `blur(2px) url(#${filterId}-3)` }} />
+        <span className="mc-face"><b>{label}</b>{subtitle && <small>{subtitle}</small>}</span>
+      </span>
+    </button>
   );
 }
 
@@ -390,10 +366,9 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
         <svg aria-hidden="true" style={{ position: "absolute", width: 0, height: 0 }}>
           <filter id={`${filterId}-1`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 9 0" /></filter>
           <filter id={`${filterId}-2`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 3 0" /></filter>
-          <filter id={`${filterId}-3`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0.2 0 0  0 1 0.2 0 0  0 0 1 0.2 0  0 0 0 2 0" /></filter>
+          <filter id={`${filterId}-3`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0.2 0  0 1 0 0.2 0  0 0 1 0.2 0  0 0 0 2 0" /></filter>
         </svg>
         <CardTitle>Сравнение всех моделей</CardTitle>
-        <p className="text-xs">Оставленные модели и показатели страницы. Сохранённые тестовые результаты при зафиксированных порогах; стоимость пересчитывается по текущим ценам FP/FN ({unit}/1000). Для моделей без lab.json используются результаты report.json; выборки и пороги отдельных экспериментов могут различаться. «—» — нет данных. Выбор лучшей модели выполняется по validation, не по test.</p>
         {selected && <div key={selectedName} className="flex flex-wrap items-baseline gap-x-6 gap-y-1 border-t border-border pt-3 text-xs" aria-live="polite">
           <span className="text-sm font-semibold">{selectedName}{selected.choice.is_best ? " ★" : ""}</span>
           <span>Cost / 1000 <b className="font-mono font-medium">{comparisonFormat(selected.values.cost_per_1000, "cost_per_1000", unit)}</b></span>
@@ -405,27 +380,27 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
         <select aria-label="Сортировка моделей" className="mc-sort rounded-lg border border-border px-3 py-2 text-xs max-w-full" value={sortKey} onChange={e => setSortKey(e.target.value as ComparisonKey)}>
           {columns.map(([key, title]) => <option key={key} value={key}>{title}</option>)}
         </select>
-        <div className="overflow-x-auto scrollbar-thin">
-          <table className="w-full text-xs">
-            <thead><tr><th scope="col" className="mc-model-cell text-left p-2 sticky left-0 z-10"><ComparisonSpinLabel label="Модель" filterId={filterId} /></th>{columns.map(([key, title, lower]) => <th key={key} aria-sort={key === sortKey ? (lower ? "ascending" : "descending") : "none"} className={`p-2 whitespace-nowrap text-right ${key === "train_sec" ? "border-l border-border" : ""}`}>{title}{key === sortKey && <span aria-hidden="true">{lower ? " ↑" : " ↓"}</span>}</th>)}</tr></thead>
-            <tbody>{ordered.map((r, i) => {
+        <div className="mc-table-wrap">
+          <table className="mc-table w-full" role="table" aria-label="Сравнение всех моделей">
+            <colgroup><col className="mc-col-model" />{columns.map(([key]) => <col key={key} className={key === "cost_per_1000" ? "mc-col-cost" : key === "train_sec" ? "mc-col-time" : undefined} />)}</colgroup>
+            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" className="mc-model-cell text-left">Модель</th>{columns.map(([key, title, lower]) => <th key={key} scope="col" role="columnheader" aria-sort={key === sortKey ? (lower ? "ascending" : "descending") : "none"} className={`text-right ${key === "train_sec" ? "border-l border-border" : ""}`}>{title}{key === sortKey && <span aria-hidden="true">{lower ? " ↑" : " ↓"}</span>}</th>)}</tr></thead>
+            <tbody role="rowgroup">{ordered.map((r, i) => {
               const active = r.choice.name === selectedName;
-              return <tr key={r.choice.name} onClick={() => pick(r)} className={`border-t border-border cursor-pointer ${i === trained.length && trained.length ? "border-t-2" : ""}`}>
-                <td className="mc-model-cell p-2 whitespace-nowrap font-semibold sticky left-0 z-10"><ComparisonSpinLabel label={`${r.choice.name}${r.choice.is_best ? " ★" : ""}`} subtitle={r.source} active={active} onSelect={() => pick(r)} filterId={filterId} /></td>
-                {columns.map(([key]) => {
+              return <tr role="row" key={r.choice.name} onClick={() => pick(r)} className={`border-t border-border cursor-pointer ${i === trained.length && trained.length ? "border-t-2" : ""}`}>
+                <td role="cell" className="mc-model-cell font-semibold"><ComparisonSpinLabel label={`${r.choice.name}${r.choice.is_best ? " ★" : ""}`} subtitle={r.source} active={active} onSelect={() => pick(r)} filterId={filterId} /></td>
+                {columns.map(([key, title]) => {
                   const value = r.values[key];
                   const isBest = !r.base && comparisonFinite(value) && value === best[key];
                   const tone = isBest ? "font-semibold" : "";
-                  return <td key={key} className={`p-2 font-mono text-right whitespace-nowrap ${tone} ${key === "train_sec" ? "border-l border-border" : ""}`} title={key === "cost_per_1000" && comparisonFinite(value) ? value.toFixed(4) : key === "train_sec" ? r.trainSource || undefined : undefined}>
-                    {comparisonFormat(value, key, unit)}
-                    {key === "cost_per_1000" && <span className="block text-[10px] font-normal">{delta(r)}</span>}
+                  return <td role="cell" key={key} data-label={title} className={`font-mono text-right ${tone} ${key === "train_sec" ? "border-l border-border" : ""}`} title={key === "cost_per_1000" && comparisonFinite(value) ? value.toFixed(4) : key === "train_sec" ? r.trainSource || undefined : undefined}>
+                    <span className="mc-value">{comparisonFormat(value, key, unit)}
+                    {key === "cost_per_1000" && <span className="mc-delta block font-normal">{delta(r)}</span>}</span>
                   </td>;
                 })}
               </tr>;
             })}</tbody>
           </table>
         </div>
-        <p className="text-[11px]">Лучшие значения среди обученных моделей выделены; baseline не участвуют в выделении. Время обучения — из отчётов или этапа «Обучение» Spark; объём обучающей выборки может различаться. Baseline не обучаются.</p>
       </Card>
     </div>
   );
