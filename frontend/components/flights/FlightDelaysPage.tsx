@@ -343,7 +343,8 @@ function FlightModelSelector({ choices, selected, onSelect }: {
     family,
     items: choices.filter((model) =>
       flightModelFamily(model) === family &&
-      !(family === "Baseline" && /^train\s+prior$/i.test(model.name.replace(/^Baseline\s*[·:–—-]\s*/i, "").trim()))
+      !(family === "Baseline" && /^train\s+prior$/i.test(model.name.replace(/^Baseline\s*[·:–—-]\s*/i, "").trim())) &&
+      !(family === "Деревья" && /^RF\s*[·:–—-]\s*balanced\s+sample\s+weights$/i.test(model.name.trim()))
     ),
   })).filter(({ family, items }) => family !== "Другие" || items.length > 0);
   const activeFamily = flightModelFamily(selected);
