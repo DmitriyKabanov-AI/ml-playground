@@ -20,22 +20,22 @@ import {
 } from "@/lib/data/reports";
 
 /* ---------- разбор по семействам атак ---------- */
-function FamilyCard({ model }: { model: IntrusionLabModel }) {
+function FamilyDetails({ model, nested = false }: { model: IntrusionLabModel; nested?: boolean }) {
   const fam = model.by_family ?? [];
   const rare = fam.filter((f) => f.is_rare).map((f) => ({ ...f, pct: f.rate * 100 }));
   const other = fam.filter((f) => !f.is_rare).map((f) => ({ ...f, pct: f.rate * 100 }));
   if (!fam.length) {
     return (
-      <Card>
+      <>
         <SectionTitle>Разбор по семействам</SectionTitle>
         <p className="text-sm text-slate-500 mt-4">Для этой модели детализация по семействам не сохранена.</p>
-      </Card>
+      </>
     );
   }
   return (
-    <Card>
+    <>
       <SectionTitle>Что именно ловит модель · при её настроенном пороге</SectionTitle>
-      <div className="grid lg:grid-cols-2 gap-6 mt-4">
+      <div className={nested ? "grid gap-6 mt-4" : "grid lg:grid-cols-2 gap-6 mt-4"}>
         <div>
           <p className="text-xs text-rose-500 font-semibold mb-1">Редкие атаки — доля пойманных (recall)<span data-chart-download-slot="" /></p>
           <ResponsiveContainer width="100%" height={Math.max(180, rare.length * 36)}>
@@ -67,12 +67,12 @@ function FamilyCard({ model }: { model: IntrusionLabModel }) {
           </ResponsiveContainer>
         </div>
       </div>
-    </Card>
+    </>
   );
 }
 
 /* ---------- состав данных ---------- */
-function FamilyDistribution({ families }: { families: IntrusionReport["eda"]["families"] }) {
+function FamilyDistribution({ families, model }: { families: IntrusionReport["eda"]["families"]; model?: IntrusionLabModel }) {
   return (
     <Card>
       <SectionTitle>Состав трафика (лог-шкала)</SectionTitle>
@@ -87,6 +87,7 @@ function FamilyDistribution({ families }: { families: IntrusionReport["eda"]["fa
         </BarChart>
       </ResponsiveContainer>
       <p className="text-[11px] text-slate-500">Красным — «редкие атаки» (положительный класс), зелёным — всё остальное, включая громкие DoS/DDoS/PortScan.</p>
+      {model && <div className="mt-5 border-t border-border pt-5"><FamilyDetails model={model} nested /></div>}
     </Card>
   );
 }
@@ -123,6 +124,8 @@ export default function IntrusionPage() {
   const labModel = selected.choice.lab;
   const model = insightModel(labModel);
   const nativeInsights = labModel.origin === "notebook";
+  const showFamilyDetails = nativeInsights || !!labModel.by_family?.length;
+  const families = report?.eda?.families;
   const counts = model ? (thr === null || !model.sweep?.thresholds?.length ? model.confusion_counts : countsAt(model.sweep, thr)) : undefined;
   const d = counts && thr !== null ? derive(counts) : undefined;
   const v = selected.values;
@@ -177,10 +180,10 @@ export default function IntrusionPage() {
         <div className="space-y-5"><BinaryConfusion counts={counts} posLabel="редкая атака" negLabel="трафик" /><IntrusionAlertCard counts={counts} /></div>
       </div>}
       <LabDashboard key={`intrusion-${labModel.name}`} task="network_intrusion" heading="Network Intrusion" initialModel={labModel.name} embedded intrusionView={{ onSelect: select, allowedNames: choices.map(choice => choice.name), customConfusion: !!(nativeInsights && counts) }} />
-      {(nativeInsights || !!labModel.by_family?.length) && <FamilyCard model={labModel} />}
+      {!families?.length && showFamilyDetails && <Card><FamilyDetails model={labModel} /></Card>}
       <h2 className="text-base font-semibold">Состав трафика и сравнение моделей · lab.json</h2>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
-        {report?.eda?.families?.length ? <FamilyDistribution families={report.eda.families} /> : null}
+        {families?.length ? <FamilyDistribution families={families} model={showFamilyDetails ? labModel : undefined} /> : null}
         <IntrusionModelComparison models={models} selectedName={labModel.name} />
       </div>
       <section className="space-y-5">
