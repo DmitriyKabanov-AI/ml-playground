@@ -37,7 +37,7 @@ function FamilyCard({ model }: { model: BinaryModel }) {
       <SectionTitle>Что именно ловит модель · при её настроенном пороге</SectionTitle>
       <div className="grid lg:grid-cols-2 gap-6 mt-4">
         <div>
-          <p className="text-xs text-rose-500 font-semibold mb-1">Редкие атаки — доля пойманных (recall)</p>
+          <p className="text-xs text-rose-500 font-semibold mb-1">Редкие атаки — доля пойманных (recall)<span data-chart-download-slot="" /></p>
           <ResponsiveContainer width="100%" height={Math.max(180, rare.length * 36)}>
             <BarChart data={rare} layout="vertical" margin={{ left: 10 }}>
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" />
@@ -52,7 +52,7 @@ function FamilyCard({ model }: { model: BinaryModel }) {
           </ResponsiveContainer>
         </div>
         <div>
-          <p className="text-xs text-slate-500 font-semibold mb-1">Остальной трафик — доля ложных тревог</p>
+          <p className="text-xs text-slate-500 font-semibold mb-1">Остальной трафик — доля ложных тревог<span data-chart-download-slot="" /></p>
           <ResponsiveContainer width="100%" height={Math.max(180, other.length * 36)}>
             <BarChart data={other} layout="vertical" margin={{ left: 10 }}>
               <XAxis type="number" tick={{ fontSize: 11 }} unit="%" />

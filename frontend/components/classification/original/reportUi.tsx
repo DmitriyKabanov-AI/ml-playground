@@ -13,7 +13,7 @@ export const PALETTE = ["#6366f1", "#8b5cf6", "#0ea5e9", "#34d399", "#f59e0b", "
 export function SectionTitle({ children }: { children: ReactNode }) {
   return (
     <h3 className="text-sm font-medium text-slate-500 dark:text-slate-400 tracking-wide uppercase">
-      {children}
+      {children}<span data-chart-download-slot="" />
     </h3>
   );
 }

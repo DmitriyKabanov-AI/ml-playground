@@ -52,7 +52,7 @@ export function AveragePrecisionCard({
       <div className="grid lg:grid-cols-2 gap-6 mt-4">
         <div>
           <p className="text-xs text-slate-500 mb-1">
-            Precision–Recall (ступенчатая, серая линия — prevalence {(prevalence * 100).toFixed(1)}%)
+            Precision–Recall (ступенчатая, серая линия — prevalence {(prevalence * 100).toFixed(1)}%)<span data-chart-download-slot="" />
           </p>
           <ResponsiveContainer width="100%" height={300}>
             <ScatterChart margin={{ left: 0, right: 12, top: 8 }}>
@@ -81,7 +81,7 @@ export function AveragePrecisionCard({
 
         <div>
           <p className="text-xs text-slate-500 mb-1">
-            AP по моделям (пунктир — baseline без модели, AP = prevalence)
+            AP по моделям (пунктир — baseline без модели, AP = prevalence)<span data-chart-download-slot="" />
           </p>
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={bars} margin={{ left: 0, right: 8, top: 18 }}>

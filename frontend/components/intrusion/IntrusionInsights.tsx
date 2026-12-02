@@ -95,7 +95,7 @@ export function IntrusionThresholdPanel({
       </div>
 
       <div className="mt-5">
-        <p className="mb-3 text-xs font-semibold">Как меняются обнаружение и точность · test</p>
+        <p className="mb-3 text-xs font-semibold">Как меняются обнаружение и точность · test<span data-chart-download-slot="" /></p>
         <ResponsiveContainer width="100%" height={245}>
           <LineChart data={points} margin={{ left: 0, right: 12, top: 6, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" opacity={0.16} />

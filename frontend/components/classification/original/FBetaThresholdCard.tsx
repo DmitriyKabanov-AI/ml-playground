@@ -45,7 +45,7 @@ function Panel({
 
   return (
     <div>
-      <p className="text-xs text-slate-500 mb-1">{sc.title}</p>
+      <p className="text-xs text-slate-500 mb-1">{sc.title}<span data-chart-download-slot="" /></p>
       <p className="text-[11px] text-slate-500/80 mb-2">{sc.caption}</p>
       <ResponsiveContainer width="100%" height={260}>
         <LineChart data={rows} margin={{ left: 0, right: 12, top: 8 }}>

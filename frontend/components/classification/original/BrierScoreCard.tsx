@@ -66,7 +66,7 @@ export function BrierScoreCard({
 
       <div className="grid lg:grid-cols-2 gap-6 mt-4">
         <div>
-          <p className="text-xs text-slate-500 mb-1">Brier по моделям (серая линия — ориентир p(1−p))</p>
+          <p className="text-xs text-slate-500 mb-1">Brier по моделям (серая линия — ориентир p(1−p))<span data-chart-download-slot="" /></p>
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={bars} margin={{ left: 0, right: 8, top: 18 }}>
               <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
@@ -107,7 +107,7 @@ export function BrierScoreCard({
 
         <div>
           <p className="text-xs text-slate-500 mb-1">
-            Калибровка · {sel?.name ?? "—"} (на диагонали — вероятности честные)
+            Калибровка · {sel?.name ?? "—"} (на диагонали — вероятности честные)<span data-chart-download-slot="" />
           </p>
           {calPoints.length ? (
             <ResponsiveContainer width="100%" height={300}>
