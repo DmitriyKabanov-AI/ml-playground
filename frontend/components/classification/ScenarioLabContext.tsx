@@ -276,18 +276,20 @@ export function AllMetrics({
   values,
   heading = "Все рассчитанные метрики",
   labModel,
+  testOnly = false,
   children,
 }: {
   values?: Record<string, unknown>;
   heading?: string;
   labModel?: Model;
   split?: "test" | "validation";
+  testOnly?: boolean;
   children?: ReactNode;
 }) {
   const state = useScenarioLab();
   const classes = state?.report?.classes ?? [];
   const test = labModel?.test;
-  const validation = labModel?.validation;
+  const validation = testOnly ? undefined : labModel?.validation;
   const modelStats = labModel
     ? {
         train_rows: labModel.train_rows,

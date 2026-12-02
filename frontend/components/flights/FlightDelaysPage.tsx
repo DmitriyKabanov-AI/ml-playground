@@ -2,7 +2,7 @@
 import { OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
 import { AllMetrics, OriginalMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
-import type { Report as LabReport } from "@/components/classification/labTypes";
+import type { Model as LabModel, Report as LabReport } from "@/components/classification/labTypes";
 import { useMemo, useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
 import {
@@ -408,6 +408,49 @@ function FlightModelSelector({ choices, selected, onSelect }: {
   );
 }
 
+/* Elastic Net is stored in lab.json. Convert its own test evaluation to the
+   binary-report shape used by the original LogReg UI. No validation results
+   or metrics of another model are substituted. */
+function isElasticNet(name: string) {
+  return /elasticnet/i.test(name.replace(/[^a-z0-9]/gi, ""));
+}
+
+function flightTestModel(source: LabModel, best: string | null): BinaryModel | undefined {
+  const test = source.test;
+  const matrix = test.confusion_matrix;
+  const curve = test.probability?.[1];
+  const threshold = test.threshold;
+  const validCount = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value >= 0;
+  if (!matrix || matrix.length !== 2 || matrix.some((row) => row.length !== 2 || !row.every(validCount)) ||
+      !curve || typeof threshold !== "number" || !Number.isFinite(threshold)) return undefined;
+  const [[tn, fp], [fn, tp]] = matrix;
+  const grid = new Map<number, { threshold: number; tp: number; fp: number; fn: number; tn: number }>();
+  for (const row of curve.thresholds ?? []) {
+    const { threshold: t, tp, fp, fn, tn } = row;
+    if (typeof t === "number" && Number.isFinite(t) && t >= 0 && t <= 1 &&
+        validCount(tp) && validCount(fp) && validCount(fn) && validCount(tn)) {
+      grid.set(t, { threshold: t, tp, fp, fn, tn });
+    }
+  }
+  const rows = [...grid.values()].sort((a, b) => a.threshold - b.threshold);
+  if (rows.length < 2) return undefined;
+  const pr = (curve.curves ?? []).filter((row) => typeof row.recall === "number" && Number.isFinite(row.recall) && typeof row.precision === "number" && Number.isFinite(row.precision));
+  const roc = (curve.curves ?? []).filter((row) => typeof row.fpr === "number" && Number.isFinite(row.fpr) && typeof row.tpr === "number" && Number.isFinite(row.tpr));
+  const calibration = (test.calibration ?? []).filter((row) => typeof row.predicted === "number" && Number.isFinite(row.predicted) && typeof row.observed === "number" && Number.isFinite(row.observed));
+  const ap = curve.average_precision ?? test.metrics.average_precision ?? NaN;
+  const brier = test.metrics.brier_score ?? NaN;
+  return {
+    name: source.name, is_best: source.name === best, is_baseline: /^baseline/i.test(source.name),
+    threshold, confusion_counts: { tn, fp, fn, tp },
+    sweep: { thresholds: rows.map((r) => r.threshold), tp: rows.map((r) => r.tp), fp: rows.map((r) => r.fp), fn: rows.map((r) => r.fn), tn: rows.map((r) => r.tn) },
+    curves: { pr: { recall: pr.map((r) => r.recall), precision: pr.map((r) => r.precision) }, roc: { fpr: roc.map((r) => r.fpr), tpr: roc.map((r) => r.tpr) } },
+    calibration: { mean_pred: calibration.map((r) => r.predicted), obs_rate: calibration.map((r) => r.observed), n: calibration.map((r) => r.n ?? r.count ?? NaN) },
+    ap, average_precision: ap, brier, brier_score: brier, roc_auc: curve.roc_auc ?? NaN,
+    pr_auc: curve.pr_auc_trapezoid ?? NaN, metrics: test.metrics,
+    train_seconds: source.train_seconds, feature_importance: source.feature_importance ?? [],
+  } as unknown as BinaryModel;
+}
+
 /* ---------- страница ---------- */
 export default function FlightDelaysPage() {
   const { report, error } = useReport<FlightsReport>(REPORT_SLUGS.flights);
@@ -419,14 +462,13 @@ export default function FlightDelaysPage() {
   if (error) return <div className="space-y-4"><ReportError message={error} /></div>;
   if (!report) return <ReportSkeleton />;
 
-  const models = report.models;
-  const defaultIdx = Math.max(0, models.findIndex((m) => m.is_best));
-  const choices = flightModelChoices(models, lab?.report ?? null);
+  const originalModels = report.models;
+  const defaultIdx = Math.max(0, originalModels.findIndex((m) => m.is_best));
+  const choices = flightModelChoices(originalModels, lab?.report ?? null);
   const fallback = choices.find((choice) => choice.originalIndex === (modelIdx ?? defaultIdx)) ?? choices[0];
   // The comparison table in LabDashboard uses the same context selection.
   const selected = choices.find((choice) => choice.labName && choice.labName === lab?.chosen) ?? fallback;
   const idx = selected.originalIndex ?? modelIdx ?? defaultIdx;
-  const model = models[idx];
   const thr = thresholdSelection?.name === selected.name ? thresholdSelection.value : null;
   const setThr = (value: number | null) => setThresholdSelection({ name: selected.name, value });
   const selectChoice = (choice: FlightModelChoice) => {
@@ -439,9 +481,16 @@ export default function FlightDelaysPage() {
     ? lab?.report?.models.find((candidate) => candidate.name === selected.labName)
     : undefined;
 
+  const elastic = isElasticNet(selected.name);
+  const elasticModel = elastic && labOnly ? flightTestModel(labOnly, lab?.report?.best_model ?? null) : undefined;
+  const models = elasticModel
+    ? (lab?.report?.models ?? []).filter((candidate) => !/^baseline\s*[·:–—-]\s*train\s+prior$/i.test(candidate.name)).map((candidate) => flightTestModel(candidate, lab?.report?.best_model ?? null)).filter((candidate): candidate is BinaryModel => !!candidate)
+    : originalModels;
+  const model = elasticModel ?? originalModels[idx];
+
   // Use the already existing lab components for models without report.json
   // data. Do not invent a threshold sweep, a cost, or feature statistics.
-  if (labOnly) {
+  if (labOnly && !elasticModel) {
     return (
       <div className="space-y-6">
         <Card>
@@ -450,11 +499,12 @@ export default function FlightDelaysPage() {
           <p className="mt-2 text-xs text-slate-500">
             Дополнительно обученная модель · сохранённые результаты отдельного эксперимента lab.json.
           </p>
+          {elastic && <p className="mt-2 text-xs text-amber-500">В тестовом отчёте отсутствует полный набор счётчиков, порогов или вероятностных кривых для исходного калькулятора LogReg. Ниже показаны все доступные тестовые результаты без подстановки данных другой модели.</p>}
         </Card>
         {selector}
-        <AllMetrics labModel={labOnly} />
+        <AllMetrics labModel={labOnly} testOnly={elastic} />
         <div id="flight-model-comparison" className="scroll-mt-24">
-          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded />
+          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} />
         </div>
       </div>
     );
@@ -476,7 +526,9 @@ export default function FlightDelaysPage() {
   const brier = getBrier(model);
   const cost = costPer1000(counts, cfp, cfn);
   const n = report.meta.narrative;
-  const prevalence = report.meta.target_stats.prevalence;
+  const datasetPrevalence = report.meta.target_stats.prevalence;
+  const testTotal = model.confusion_counts.tp + model.confusion_counts.fp + model.confusion_counts.fn + model.confusion_counts.tn;
+  const prevalence = elasticModel && testTotal > 0 ? (model.confusion_counts.tp + model.confusion_counts.fn) / testTotal : datasetPrevalence;
   const bss = brierSkill(brier, prevalence);
   // Модельный состав рейсов при текущем пороге: predicted positive = TP + FP,
   // predicted negative = TN + FN. Это меняется и при смене модели, и при смене порога.
@@ -504,7 +556,7 @@ export default function FlightDelaysPage() {
         ]}
         value={`${fmtInt(cost)} ${unit}`}
         valueLabel="потери на 1000 рейсов"
-        subtitle={report.meta.subtitle}
+        subtitle={elasticModel ? "LogReg · Elastic Net — результаты test из lab.json; стоимость ошибок рассчитана по текущим ценам." : report.meta.subtitle}
       />
 
       <div
@@ -513,13 +565,14 @@ export default function FlightDelaysPage() {
       >
         <Badge>Flight-delays (Kaggle · BTS 2015)</Badge>
         <Badge>{fmtCompact(report.meta.n_samples)} рейсов</Badge>
-        <Badge>Train {fmtCompact(report.meta.n_train)} · Val {fmtCompact(report.meta.n_val)} · Test {fmtCompact(report.meta.n_test)}</Badge>
+        {elasticModel ? <Badge>Test {fmtCompact(testTotal)} · lab.json</Badge> : <Badge>Train {fmtCompact(report.meta.n_train)} · Val {fmtCompact(report.meta.n_val)} · Test {fmtCompact(report.meta.n_test)}</Badge>}
         <Badge tone="warning">Задержка ≥15 мин: {delayPct.toFixed(1)}% · {delayPer1000} на 1000 рейсов</Badge>
         <Badge tone="success">Вовремя (&lt;15 мин): {onTimePct.toFixed(1)}% · {onTimePer1000} на 1000 рейсов</Badge>
         <Badge tone="info">{report.meta.n_features} признаков</Badge>
       </div>
 
       {selector}
+      {elasticModel && <p className="text-xs text-slate-500">Метрики и сравнение моделей — тестовая выборка lab.json. EDA и Spark ниже — общие сведения из исходного report.json.</p>}
       {lab && !lab.report && (
         <p className="text-xs text-slate-500">
           {lab.error ? <>Дополнительные модели пока недоступны ({lab.error}). <button type="button" className="text-primary-500 underline" onClick={lab.reload}>Повторить</button></> : "Загрузка дополнительных моделей…"}
@@ -554,7 +607,7 @@ export default function FlightDelaysPage() {
 
       <FBetaThresholdCard
         model={model} thr={thr} onThr={setThr} counts={counts}
-        posLabel="задержка" negLabel="вовремя" tunedLabel="Оптимум на валидации"
+        posLabel="задержка" negLabel="вовремя" tunedLabel={elasticModel ? "Сохранённый порог" : "Оптимум на валидации"}
       />
 
       <AveragePrecisionCard models={models} selectedName={model.name} prevalence={prevalence} />
@@ -562,10 +615,10 @@ export default function FlightDelaysPage() {
       <BrierScoreCard models={models} selectedName={model.name} prevalence={prevalence} />
 
       <div className="grid lg:grid-cols-2 gap-5">
-        <RateBars title="Доля задержек по часу вылета" data={report.eda.by_hour} xKey="dep_hour" prevalence={prevalence} fmtX={(v) => `${v}`} />
-        <RateBars title="Доля задержек по месяцам" data={report.eda.by_month} xKey="month" prevalence={prevalence} fmtX={(v) => MONTHS[Number(v) - 1] ?? String(v)} />
+        <RateBars title="Доля задержек по часу вылета" data={report.eda.by_hour} xKey="dep_hour" prevalence={datasetPrevalence} fmtX={(v) => `${v}`} />
+        <RateBars title="Доля задержек по месяцам" data={report.eda.by_month} xKey="month" prevalence={datasetPrevalence} fmtX={(v) => MONTHS[Number(v) - 1] ?? String(v)} />
       </div>
-      <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={prevalence} horizontal />
+      <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={datasetPrevalence} horizontal />
 
       <ImportanceCard items={model.feature_importance} />
       <div id="flight-model-comparison" className="scroll-mt-24">
@@ -576,8 +629,13 @@ export default function FlightDelaysPage() {
           cfn={cfn}
           unit={unit}
           onSelect={(name) => {
-            const i = models.findIndex((mm) => mm.name === name);
-            if (i >= 0) select(i);
+            if (elasticModel) {
+              const choice = choices.find((candidate) => candidate.name === name);
+              if (choice) selectChoice(choice);
+            } else {
+              const i = originalModels.findIndex((mm) => mm.name === name);
+              if (i >= 0) select(i);
+            }
           }}
         />
       </div>
@@ -595,7 +653,17 @@ export default function FlightDelaysPage() {
         ]}
         rules={n.rules}
       />
-      <OriginalExtraGraphs task="flight_delays" heading="Flight Delays" name={model.name}>
+      {elasticModel && labOnly ? (
+        <section className="space-y-5 pt-4 border-t border-border">
+          <h2 className="text-xl font-bold">Дополнительные модели, метрики и графики</h2>
+          <AllMetrics labModel={labOnly} testOnly values={{
+            ...m, ...counts, threshold: thr ?? model.threshold,
+            average_precision: getAp(model), brier_score: brier, brier_skill_score: bss,
+            cost_per_1000: cost, roc_auc: model.roc_auc, pr_auc: model.pr_auc,
+          }} heading="Текущие значения · test" />
+          <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly />
+        </section>
+      ) : <OriginalExtraGraphs task="flight_delays" heading="Flight Delays" name={model.name}>
         <OriginalMetrics
           originalModel={model as unknown as Record<string, unknown>}
           name={model.name}
@@ -611,7 +679,7 @@ export default function FlightDelaysPage() {
             pr_auc: model.pr_auc,
           }}
         />
-      </OriginalExtraGraphs>
+      </OriginalExtraGraphs>}
     </div>
   );
 }
