@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ScenarioShell } from "@/components/classification/ScenarioShell";
 import { findLabModel, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import type { Diagnostics, Model, Point } from "@/components/classification/labTypes";
@@ -87,8 +87,65 @@ function FamilyPicker({ runs, current, onSelect }: { runs: Run[]; current: Run; 
     </div>
   </div>;
 }
+// Local to the Iris comparison table: the same layered orange/blue hover effect
+// as the Flight Delays and Network Intrusion model buttons.
+const IRIS_MODEL_BUTTON_CSS = `
+.iris-mc-btn {
+  position: relative; isolation: isolate; display: block; width: 100%; min-width: 0;
+  padding: 0; border: 0; border-radius: 26px; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.iris-mc-btn:focus-visible { outline: 2px solid rgb(99 102 241); outline-offset: 3px; }
+.iris-mc-border {
+  position: relative; display: block; min-width: 0; overflow: hidden;
+  padding: 3px; border-radius: 26px; background: rgb(var(--border));
+  transition: background .35s cubic-bezier(.16,1,.3,1);
+}
+.iris-mc-face {
+  position: relative; z-index: 1; display: flex; flex-direction: column;
+  justify-content: center; align-items: flex-start; min-height: 46px; min-width: 0;
+  padding: 6px 12px; border-radius: 23px; background: rgb(var(--surface));
+  overflow: hidden; overflow-wrap: anywhere; color: inherit;
+}
+.iris-mc-face b { font-size: 12.5px; font-weight: 500; line-height: 1.25; letter-spacing: -.005em; }
+.iris-mc-face small { font-size: 10.5px; font-weight: 400; line-height: 1.25; margin-top: 2px; color: #64748b; }
+.dark .iris-mc-face small { color: #94a3b8; }
+.iris-mc-btn[aria-pressed="true"] .iris-mc-border { background: rgb(99 102 241 / .42); }
+.iris-mc-spin {
+  position: absolute; inset: 0; z-index: -1; opacity: 0; overflow: hidden;
+  pointer-events: none; transition: opacity .35s cubic-bezier(.16,1,.3,1);
+}
+.iris-mc-spin-intense { inset: -.125em; border-radius: 26px; }
+.iris-mc-spin-inside { inset: -2px; border-radius: inherit; z-index: 0; }
+.iris-mc-spin::before {
+  content: ""; position: absolute; inset: -150%;
+  animation: iris-mc-speen 8s cubic-bezier(.56,.15,.28,.86) infinite, iris-mc-woah 4s infinite;
+  animation-play-state: paused;
+}
+.iris-mc-spin-blur::before { background: linear-gradient(90deg, #f50 30%, #0000 50%, #05f 70%); }
+.iris-mc-spin-intense::before { background: linear-gradient(90deg, #f95 20%, #0000 45% 55%, #59f 80%); }
+.iris-mc-spin-inside::before { background: linear-gradient(90deg, #fc9 30%, #0000 45% 55%, #9cf 70%); }
+.iris-mc-btn:hover .iris-mc-spin, .iris-mc-btn:focus-visible .iris-mc-spin { opacity: .5; }
+.iris-mc-btn:hover .iris-mc-spin-inside, .iris-mc-btn:focus-visible .iris-mc-spin-inside { opacity: .9; }
+.iris-mc-btn:hover .iris-mc-spin::before, .iris-mc-btn:focus-visible .iris-mc-spin::before { animation-play-state: running; }
+@keyframes iris-mc-speen { 0% { rotate: 10deg; } 50% { rotate: 190deg; } to { rotate: 370deg; } }
+@keyframes iris-mc-woah { 0%, to { scale: 1; } 50% { scale: .75; } }
+@media (prefers-reduced-motion: reduce) { .iris-mc-spin::before { animation: none; } .iris-mc-spin, .iris-mc-border { transition: none; } }
+`;
+function IrisModelButton({ run, active, onSelect, filterId }: { run: Run; active: boolean; onSelect: () => void; filterId: string }) {
+  return <button type="button" aria-pressed={active} onClick={onSelect} className="iris-mc-btn">
+    <span aria-hidden="true" className="iris-mc-spin iris-mc-spin-blur" style={{filter:`blur(2em) url(#${filterId}-1)`}}/>
+    <span aria-hidden="true" className="iris-mc-spin iris-mc-spin-intense" style={{filter:`blur(.25em) url(#${filterId}-2)`}}/>
+    <span className="iris-mc-border">
+      <span aria-hidden="true" className="iris-mc-spin iris-mc-spin-inside" style={{filter:`blur(2px) url(#${filterId}-3)`}}/>
+      <span className="iris-mc-face"><b>{run.name}{run.best?" ★":""}</b><small>{run.source}</small></span>
+    </span>
+  </button>;
+}
 function Comparison({ runs, current, onSelect }: { runs: Run[]; current: Run; onSelect: (r: Run) => void }) {
   const [sort,setSort]=useState<MetricKey>("mcc");
+  const filterId=`iris-mc-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const columns=COLUMNS.filter(c=>runs.some(r=>finite(r.values[c.key])));
   const column=columns.find(c=>c.key===sort)??columns[0];
   const sorted=[...runs].sort((a,b)=>{
@@ -99,12 +156,20 @@ function Comparison({ runs, current, onSelect }: { runs: Run[]; current: Run; on
     return column.lower?x-y:y-x;
   });
   return <Card id="iris-comparison" className="!p-4 space-y-3 scroll-mt-5">
+    <style>{IRIS_MODEL_BUTTON_CSS}</style>
+    <svg aria-hidden="true" width="0" height="0" style={{position:"absolute",width:0,height:0}}>
+      <defs>
+        <filter id={`${filterId}-1`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 9 0"/></filter>
+        <filter id={`${filterId}-2`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 3 0"/></filter>
+        <filter id={`${filterId}-3`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0.2 0 0  0 1 0.2 0 0  0 0 1 0 0  0 0 0 2 0"/></filter>
+      </defs>
+    </svg>
     <CardTitle>Сравнение всех моделей</CardTitle>
     {runs.some(r=>r.source==="report.json")&&runs.some(r=>r.source==="lab.json")&&<p className="text-[11px] text-slate-500">Источники указаны у моделей: результаты отдельных экспериментов могут различаться по выборкам.</p>}
     {column&&<select aria-label="Сортировка моделей" value={column.key} onChange={e=>setSort(e.target.value as MetricKey)} className={SELECT}>{columns.map(c=><option className="bg-bg text-slate-900 dark:text-slate-100" key={c.key} value={c.key}>{c.label}</option>)}</select>}
     <div className="overflow-x-auto scrollbar-thin"><table className="w-full text-xs table-fixed min-w-[560px]">
       <thead><tr><th scope="col" className="text-left p-2 w-[23%]">Модель</th>{columns.map(c=><th scope="col" key={c.key} aria-sort={column?.key===c.key?(c.lower?"ascending":"descending"):"none"} className="p-1.5 text-right break-words leading-tight">{c.label}{column?.key===c.key?(c.lower?" ↑":" ↓"):""}</th>)}</tr></thead>
-      <tbody>{sorted.map(r=><tr key={r.id} className={`border-t border-border ${r.id===current.id?"bg-indigo-500/5":""}`}><td className="p-1.5"><button type="button" aria-pressed={r.id===current.id} onClick={()=>onSelect(r)} className={`w-full rounded-xl border px-2 py-2 text-left font-semibold break-words transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${r.id===current.id?"border-indigo-500/70 bg-indigo-500/10 shadow-[0_0_10px_rgba(99,102,241,0.18)]":"border-border hover:border-indigo-500/50"}`}>{r.name}{r.best?" ★":""}<span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400 mt-0.5">{r.source}</span></button></td>{columns.map(c=><td key={c.key} className="p-1.5 font-mono text-right tabular-nums" title={display(c.key,r.values[c.key])}>{display(c.key,r.values[c.key])}</td>)}</tr>)}</tbody>
+      <tbody>{sorted.map(r=><tr key={r.id} className={`border-t border-border ${r.id===current.id?"bg-indigo-500/5":""}`}><td className="p-1.5"><IrisModelButton run={r} active={r.id===current.id} onSelect={()=>onSelect(r)} filterId={filterId}/></td>{columns.map(c=><td key={c.key} className="p-1.5 font-mono text-right tabular-nums" title={display(c.key,r.values[c.key])}>{display(c.key,r.values[c.key])}</td>)}</tr>)}</tbody>
     </table></div>
   </Card>;
 }
