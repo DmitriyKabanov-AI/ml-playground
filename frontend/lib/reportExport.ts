@@ -187,10 +187,9 @@ export async function downloadTaskReport(task: string) {
     try {const u=new URL(e.name);return u.origin===location.origin && u.pathname.startsWith(base) && /\.json$/i.test(u.pathname)?[u.pathname]:[];} catch{return [];}
   });
   const urls=new Set([base+"lab.json", ...observed]);
-  if (["flight_delays","accident_severity","iris"].includes(task)) urls.add(base+"report.json");
-  if (task==="iris") urls.add(base+"results.json");
-  // Network's single authoritative source: never fetch a stale report.json.
-  if (task==="network_intrusion") {urls.clear();urls.add(base+"lab.json");}
+  if (["flight_delays","accident_severity"].includes(task)) urls.add(base+"report.json");
+  // Network and Iris: single authoritative source lab.json; never fetch stale report.json / results.json.
+  if (task==="network_intrusion"||task==="iris") {urls.clear();urls.add(base+"lab.json");}
   const sources = await Promise.all([...urls].map(async url=>{
     const pageTiming=timing(url);
     try {
@@ -213,3 +212,4 @@ export async function downloadTaskReport(task: string) {
   const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${task}_Report.json`;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
 }
+
