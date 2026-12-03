@@ -849,7 +849,7 @@ export default function Page() { return <HierarchicalPage />; }
 
 ════════════════════════════════════════════════════════════════════════
 ### FILE: app\iris\page.tsx
-### SIZE: 23139 B   MODIFIED: 2026-12-03 19:02:14
+### SIZE: 22181 B   MODIFIED: 2026-12-03 19:21:38
 ════════════════════════════════════════════════════════════════════════
 
 "use client";
@@ -864,11 +864,10 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { IrisLiveSimulator } from "@/components/iris/IrisLiveSimulator";
 import { useAppStore } from "@/lib/store";
-import { useJson } from "@/lib/data/loader";
-import { metricsFromModel } from "@/lib/data/normalize";
-import { useIrisData } from "@/lib/data/iris";
+import type { IrisPoint } from "@/lib/data/iris";
 
-// Iris-only view. Shared lab components, report schemas and other tasks are unchanged.
+// Iris-only view. Single data source: /artifacts/classification/iris/lab.json.
+// report.json and results.json are no longer read. Shared lab components and other tasks are unchanged.
 const GRID = "grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0";
 const SELECT = "rounded-lg border border-border bg-bg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 max-w-full";
 const FAMILIES = ["Baseline", "Линейные", "Деревья", "Бустинг", "SVM", "KNN", "Bayes", "LDA / QDA", "Нейросети", "Другие"] as const;
@@ -899,11 +898,23 @@ const COLUMNS = [
 ] as const;
 type MetricKey = typeof COLUMNS[number]["key"];
 type Run = {
-  id: string; name: string; family: Family; source: "lab.json" | "report.json"; best: boolean;
+  id: string; name: string; family: Family; source: "lab.json"; best: boolean;
   values: Partial<Record<MetricKey, number>>; classes: string[]; matrix: number[][];
   importance: { name: string; value: number }[]; lab?: Model;
 };
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+// lab.json → points: [{ f: [sl, sw, pl, pw], y, p, split, test }] — the same raw format as the former results.json.
+type LabPoint = { f?: unknown; y?: unknown; p?: unknown; split?: unknown; test?: unknown };
+function labPoints(raw: unknown, classes: string[]): IrisPoint[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((r: LabPoint) => {
+    const f = Array.isArray(r?.f) ? r.f : [];
+    if (f.length < 4 || !f.slice(0, 4).every(finite) || !finite(r.y)) return [];
+    const actual = classes[r.y] ?? String(r.y);
+    const predicted = finite(r.p) ? classes[r.p] ?? String(r.p) : actual;
+    return [{ sepalLength: f[0], sepalWidth: f[1], petalLength: f[2], petalWidth: f[3], actual, predicted, species: actual, split: r.split, test: r.test === true } as unknown as IrisPoint];
+  });
+}
 const fmt = (v: unknown, digits = 4) => finite(v) ? v.toFixed(digits) : "—";
 function display(key: MetricKey, v: unknown) {
   if (!finite(v)) return "—";
@@ -970,7 +981,6 @@ function Comparison({ runs, current, onSelect }: { runs: Run[]; current: Run; on
       </defs>
     </svg>
     <CardTitle>Сравнение всех моделей</CardTitle>
-    {runs.some(r=>r.source==="report.json")&&runs.some(r=>r.source==="lab.json")&&<p className="text-[11px] text-slate-500">Источники указаны у моделей: результаты отдельных экспериментов могут различаться по выборкам.</p>}
     {column&&<select aria-label="Сортировка моделей" value={column.key} onChange={e=>setSort(e.target.value as MetricKey)} className={SELECT}>{columns.map(c=><option className="bg-bg text-slate-900 dark:text-slate-100" key={c.key} value={c.key}>{c.label}</option>)}</select>}
     <div className="overflow-x-auto scrollbar-thin"><table className="w-full text-xs table-fixed min-w-[560px]">
       <thead><tr><th scope="col" className="text-left p-2 w-[23%]">Модель</th>{columns.map(c=><th scope="col" key={c.key} aria-sort={column?.key===c.key?(c.lower?"ascending":"descending"):"none"} className="p-1.5 text-right break-words leading-tight">{c.label}{column?.key===c.key?(c.lower?" ↑":" ↓"):""}</th>)}</tr></thead>
@@ -997,7 +1007,6 @@ function ModelGraphs({ run, classIdx, onClass }: { run: Run; classIdx: number; o
       </div>}
       <p className="text-[11px] text-slate-500">OvR: один класс против остальных. Кривые порога не изменяют сохранённое многоклассовое решение.</p>
     </>}
-    {run.source==="report.json"&&<p className="text-xs text-slate-500">Для этой модели показаны только результаты исходного отчёта. Графики другого эксперимента не подставляются.</p>}
   </>;
 }
 function IrisCorrelation({ correlation }: { correlation: NonNullable<Diagnostics["correlation"]> }) {
@@ -1018,7 +1027,7 @@ function IrisDiagnostics({ d, classes, best, models, run }: { d?: Diagnostics; c
       {!!d?.optuna?.length&&<Lines name="Optuna · train CV score per trial" data={d.optuna} x="x" keys={["score"]}/>}
       {!!d?.pdp_ice?.rows.length&&<Lines name={`PDP / ICE · ${d.pdp_ice.feature} → ${d.pdp_ice.target}`} data={d.pdp_ice.rows} x="x" keys={["mean",...Object.keys(d.pdp_ice.rows[0]??{}).filter(k=>k.startsWith("ice"))]}/>}
       {!!shap?.values.length&&<Bars name={`SHAP · mean |value| · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values.reduce((s,r)=>s+Math.abs(r[i]),0)/shap.values.length}))} keys={["impact"]}/>}
-      {!!shap?.values[0]?.length&&<Bars name={`SHAP · первый объект validation · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values[0][i]}))} keys={["impact"]}/>}
+      {!!shap?.values[0]?.length&&<Bars name={`SHAP · первый объект test · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values[0][i]}))} keys={["impact"]}/>}
       {(!!d?.decision_boundary||!!cv.length)&&<div className={d?.decision_boundary&&cv.length?`${GRID} lg:col-span-2 iris-pca-cv-pair`:"contents"}>
         {!!d?.decision_boundary&&<div className="min-w-0 iris-pca-fit [&>.glass]:min-w-0 [&_select]:max-w-full [&_select]:bg-white [&_select]:text-slate-900 [&_select]:[color-scheme:light] [&_option]:bg-white [&_option]:text-slate-900 dark:[&_select]:bg-slate-800 dark:[&_select]:text-slate-100 dark:[&_select]:[color-scheme:dark] dark:[&_option]:bg-slate-800 dark:[&_option]:text-slate-100"><DecisionBoundary data={d.decision_boundary} classes={classes}/></div>}
         {!!cv.length&&<Bars name="CV train · min / mean / max" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
@@ -1063,44 +1072,34 @@ export default function IrisPage(){return <ScenarioShell task="iris" heading="Ir
 function IrisContent(){
   const state=useScenarioLab(), lab=state?.report;
   const {selectedModel,setSelectedModel}=useAppStore();
-  const {data:original,loading:originalLoading,error:originalError}=useJson<any>("classification/iris/report.json");
-  const {iris,loading:irisLoading,error:irisError}=useIrisData();
   const [classIndex,setClassIndex]=useState(0);
-  const runs=useMemo<Run[]>(()=>{
-    const list:Run[]=(lab?.models??[]).map(m=>({id:`lab:${m.name}`,name:m.name,family:family(m.name),source:"lab.json",best:m.name===lab?.best_model,values:values(m.test.metrics,m.train_seconds),classes:lab!.classes,matrix:m.test.confusion_matrix??[],importance:m.feature_importance??[],lab:m}));
-    // Exact aliases only; keep original-only models instead of losing them.
-    for(const m of original?.models??[]){
-      if(typeof m?.name!=="string"||findLabModel(lab,m.name))continue;
-      if(list.some(r=>r.id===`original:${m.name}`))continue;
-      list.push({id:`original:${m.name}`,name:m.name,family:family(m.name),source:"report.json",best:!lab&&m.name===original?.headline?.best_model,values:values({...m.metrics,...metricsFromModel(m)},m.train_seconds??m.metrics?.train_seconds),classes:original?.meta?.classes??[],matrix:m.confusion_matrix??[],importance:m.feature_importance??[]});
-    }
-    return list;
-  },[lab,original]);
+  // Only test results from lab.json are displayed; validation is used solely for the ★ choice.
+  const runs=useMemo<Run[]>(()=>(lab?.models??[]).map(m=>({id:`lab:${m.name}`,name:m.name,family:family(m.name),source:"lab.json",best:m.name===lab?.best_model,values:values(m.test.metrics,m.train_seconds),classes:lab!.classes,matrix:m.test.confusion_matrix??[],importance:m.feature_importance??[],lab:m})),[lab]);
+  const points=useMemo(()=>labPoints((lab as unknown as {points?:unknown}|null)?.points,lab?.classes??[]),[lab]);
   const remembered=selectedModel["iris"];
   const alias=remembered?findLabModel(lab,remembered):undefined;
   const current=runs.find(r=>r.id===remembered)??runs.find(r=>r.name===state?.chosen)??runs.find(r=>r.name===alias?.name)??runs.find(r=>r.name===remembered)??runs.find(r=>r.best)??runs[0];
   const select=(r:Run)=>{setSelectedModel("iris",r.name);state?.choose(r.lab?.name??null);setClassIndex(0);};
   if(!current){
-    if((!state?.error&&!lab)||originalLoading)return <ReportSkeleton/>;
-    return <Card><p className="text-rose-500 text-sm">Данные Iris недоступны: {state?.error??originalError??"нет моделей"}</p><button type="button" className="mt-3 text-primary-500 text-xs underline" onClick={()=>state?.reload()}>Повторить загрузку lab.json</button></Card>;
+    if(!state?.error&&!lab)return <ReportSkeleton/>;
+    return <Card><p className="text-rose-500 text-sm">Данные Iris недоступны: {state?.error??"нет моделей в lab.json"}</p><button type="button" className="mt-3 text-primary-500 text-xs underline" onClick={()=>state?.reload()}>Повторить загрузку lab.json</button></Card>;
   }
   const idx=Math.min(classIndex,Math.max(0,current.classes.length-1));
-  const sampleCount=current.matrix.flat().reduce((s,v)=>s+(finite(v)?v:0),0);
+  const sampleCount=lab?.split_sizes?.test??current.matrix.flat().reduce((s,v)=>s+(finite(v)?v:0),0);
   const mainMetric=finite(current.values.mcc)?"mcc":"f1_macro";
   return <div className="space-y-6 min-w-0" data-export-model={current.name} data-export-lab-model={current.lab?.name} data-export-split={current.lab?"test":undefined} data-export-class={current.lab?idx:undefined}>
-    <HeroCard kicker="Iris · Многоклассовая классификация" title={current.name} badges={current.best?[{text:current.lab?"best · val":"best · report",tone:"success"}]:[]} value={display(mainMetric,current.values[mainMetric])} valueLabel={mainMetric==="mcc"?"MCC":"Macro F1"} subtitle="Сбалансированный датасет: три вида ирисов, четыре признака."/>
+    <HeroCard kicker="Iris · Многоклассовая классификация" title={current.name} badges={current.best?[{text:"best · val",tone:"success"}]:[]} value={display(mainMetric,current.values[mainMetric])} valueLabel={mainMetric==="mcc"?"MCC":"Macro F1"} subtitle="Сбалансированный датасет: три вида ирисов, четыре признака."/>
     <div className="flex flex-wrap gap-2"><Badge>150 образцов</Badge><Badge>3 класса</Badge><Badge>4 признака</Badge><Badge tone="info">{current.source} · test</Badge>{sampleCount>0&&<Badge>Test · {sampleCount} объектов</Badge>}</div>
-    {state?.error&&<p className="text-xs text-slate-500">lab.json недоступен ({state.error}); показан исходный отчёт. <button className="text-primary-500 underline" onClick={()=>state.reload()}>Повторить</button></p>}
-    {!originalLoading&&originalError&&lab&&<p className="text-xs text-slate-500">Исходный report.json недоступен; доступны модели из lab.json.</p>}
     <FamilyPicker runs={runs} current={current} onSelect={select}/>
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">{COLUMNS.filter(c=>c.key!=="train_seconds"&&finite(current.values[c.key])).map(c=><MetricTile key={c.key} label={c.label} value={display(c.key,current.values[c.key])}/>)}</div>
     <Comparison runs={runs} current={current} onSelect={select}/>
-    <section className="space-y-3"><h2 className="text-sm font-semibold">Демонстрационный симулятор Iris</h2><p className="text-xs text-slate-500">Симулятор использует исходные точки Iris; не является инференсом выбранной модели.</p>{iris?.points?.length?<IrisLiveSimulator data={iris.points} correlation={lab?.diagnostics?.correlation?<IrisCorrelation correlation={lab.diagnostics.correlation}/>:undefined}/>:<Card><p className="text-xs text-slate-500">{irisLoading?"Загрузка точек Iris…":`Точки недоступны${irisError?`: ${irisError}`:""}.`}</p>{lab?.diagnostics?.correlation&&<div className="mt-4"><IrisCorrelation correlation={lab.diagnostics.correlation}/></div>}</Card>}</section>
+    <section className="space-y-3"><h2 className="text-sm font-semibold">Демонстрационный симулятор Iris</h2><p className="text-xs text-slate-500">Симулятор использует исходные точки Iris; не является инференсом выбранной модели.</p>{points.length?<IrisLiveSimulator data={points} correlation={lab?.diagnostics?.correlation?<IrisCorrelation correlation={lab.diagnostics.correlation}/>:undefined}/>:<Card><p className="text-xs text-slate-500">Точки недоступны: в lab.json нет поля points.</p>{lab?.diagnostics?.correlation&&<div className="mt-4"><IrisCorrelation correlation={lab.diagnostics.correlation}/></div>}</Card>}</section>
     <ModelGraphs key={current.id} run={current} classIdx={idx} onClass={setClassIndex}/>
     <IrisDiagnostics d={lab?.diagnostics} classes={lab?.classes??current.classes} best={lab?.best_model??null} models={lab?.models??[]} run={current}/>
     {lab&&<p className="text-[11px] text-slate-500">★ — выбор модели по сохранённой validation. Метрики и графики выбранной модели — test. {lab.split_note}</p>}
   </div>;
 }
+
 
 
 ════════════════════════════════════════════════════════════════════════
@@ -17836,7 +17835,7 @@ export default function FlightDelaysPage() {
 
 ════════════════════════════════════════════════════════════════════════
 ### FILE: lib\reportExport.ts
-### SIZE: 22920 B   MODIFIED: 2026-12-03 13:22:24
+### SIZE: 22907 B   MODIFIED: 2026-12-03 19:21:38
 ════════════════════════════════════════════════════════════════════════
 
 import { getLoadedLab } from "./reportExportState";
@@ -18028,10 +18027,9 @@ export async function downloadTaskReport(task: string) {
     try {const u=new URL(e.name);return u.origin===location.origin && u.pathname.startsWith(base) && /\.json$/i.test(u.pathname)?[u.pathname]:[];} catch{return [];}
   });
   const urls=new Set([base+"lab.json", ...observed]);
-  if (["flight_delays","accident_severity","iris"].includes(task)) urls.add(base+"report.json");
-  if (task==="iris") urls.add(base+"results.json");
-  // Network's single authoritative source: never fetch a stale report.json.
-  if (task==="network_intrusion") {urls.clear();urls.add(base+"lab.json");}
+  if (["flight_delays","accident_severity"].includes(task)) urls.add(base+"report.json");
+  // Network and Iris: single authoritative source lab.json; never fetch stale report.json / results.json.
+  if (task==="network_intrusion"||task==="iris") {urls.clear();urls.add(base+"lab.json");}
   const sources = await Promise.all([...urls].map(async url=>{
     const pageTiming=timing(url);
     try {
@@ -18054,6 +18052,7 @@ export async function downloadTaskReport(task: string) {
   const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${task}_Report.json`;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
 }
+
 
 
 ════════════════════════════════════════════════════════════════════════
