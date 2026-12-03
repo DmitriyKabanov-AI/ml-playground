@@ -82,9 +82,9 @@ function intrusionUsage(path: string[], model?: Obj): [Usage,string] {
   if (b === "calibration") return conditional("Calibration / Reliability: predicted, observed");
   if (b === "probability") {
     if (c !== "1") return unused("OvR для остальных классов не отображается: выбран положительный класс (индекс 1)");
-    if (d === "curves") return conditional("ROC, PR, cumulative gains и lift: fpr,tpr,recall,precision,population,gain,lift");
+    if (d === "curves") return conditional("PR: recall, precision; ROC, cumulative gains и lift удалены из Network");
     if (d === "thresholds") return conditional("Метрики от порога, KS, MCC/G-Mean/Youden; counts также для нативной настройки чувствительности");
-    if (d === "histogram") return conditional("Probability distribution: score, negative, positive");
+    if (d === "histogram") return unused("График Probability distribution удалён из Network");
     if (["roc_auc","average_precision","pr_auc_trapezoid","ks","prevalence"].includes(d)) return conditional("Подписи графиков, референс PR и запасные метрики");
     return unknown();
   }
@@ -96,9 +96,9 @@ function arrayColumns(path:string[], value:unknown, model?:Obj) {
   if (!Array.isArray(value) || !value.length || !value.every(obj)) return undefined;
   const key=path.join("/");
   const visible:Record<string,string[]>={
-    "test/probability/1/curves":["fpr","tpr","recall","precision","population","gain","lift"],
+    "test/probability/1/curves":["recall","precision"],
     "test/probability/1/thresholds":["threshold","recall","fpr","specificity","precision","f1","f05","f2","mcc","g_mean","youden_j",...(model?.origin==="notebook"?["tp","fp","fn","tn"]:[])],
-    "test/probability/1/histogram":["score","negative","positive"],
+    "test/probability/1/histogram":[],
     "test/calibration":["predicted","observed"],
     "feature_importance":["name","value"], "by_family":["family","rate","is_rare","flagged","n"],
     "intrusion/eda/families":["family","n","is_rare"],
@@ -161,7 +161,7 @@ async function modelViews(data: unknown, task: string) {
       const ev=r.choice.lab.test, curve=ev.probability?.[1];
       return {index:i,name:r.choice.name,family:intrusionFamily(r.choice),displayed:true,best:r.best,baseline:r.baseline,compact_bytes:bytes(m),comparison_table:metrics,
         extra_tiles:Object.fromEntries(["brier_score","brier_skill_score"].filter(k=>finite(r.values[k])).map(k=>[k,{value:r.values[k],formatted:intrusionFormat(k,r.values[k])}])),
-        graph_data:{split:"test",ovr_class_index:1,confusion_matrix:!!ev.confusion_matrix?.length,roc_pr_gains_lift:!!curve?.curves?.length,probability_distribution:!!curve?.histogram?.length,calibration:!!(curve&&ev.calibration?.length),threshold_metrics:!!curve?.thresholds?.length,feature_importance_rows:curve?Math.min(12,r.choice.lab.feature_importance?.length??0):0,attack_families:!!r.choice.lab.by_family?.length},
+        graph_data:{split:"test",ovr_class_index:1,confusion_matrix:!!ev.confusion_matrix?.length,roc:false,pr:!!curve?.curves?.length,cumulative_gains:false,cumulative_lift:false,probability_distribution:false,calibration:!!(curve&&ev.calibration?.length),threshold_metrics:!!curve?.thresholds?.length,feature_importance_rows:curve?Math.min(12,r.choice.lab.feature_importance?.length??0):0,attack_families:!!r.choice.lab.by_family?.length},
         note:"Сохранённые значения test. Ручной порог активной модели меняет часть карточек; текущий DOM и значение порога сохранены отдельно."};
     });
   }
