@@ -161,11 +161,11 @@ function IrisDiagnostics({ d, classes, best, models, run }: { d?: Diagnostics; c
     <div className={GRID}>
       {!!d?.learning_curve?.length&&<Lines name="Learning Curve · Logistic Regression" data={d.learning_curve} x="x" keys={["train","validation"]}/>}
       {!!d?.validation_curve?.length&&<Lines name="Validation Curve · Logistic Regression / C" data={d.validation_curve} x="x" keys={["train","validation"]}/>}
-      {!!d?.decision_boundary&&<DecisionBoundary data={d.decision_boundary} classes={classes}/>}
+      {!!d?.optuna?.length&&<Lines name="Optuna · train CV score per trial" data={d.optuna} x="x" keys={["score"]}/>}
       {!!d?.pdp_ice?.rows.length&&<Lines name={`PDP / ICE · ${d.pdp_ice.feature} → ${d.pdp_ice.target}`} data={d.pdp_ice.rows} x="x" keys={["mean",...Object.keys(d.pdp_ice.rows[0]??{}).filter(k=>k.startsWith("ice"))]}/>}
       {!!shap?.values.length&&<Bars name={`SHAP · mean |value| · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values.reduce((s,r)=>s+Math.abs(r[i]),0)/shap.values.length}))} keys={["impact"]}/>}
       {!!shap?.values[0]?.length&&<Bars name={`SHAP · первый объект validation · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values[0][i]}))} keys={["impact"]}/>}
-      {!!d?.optuna?.length&&<Lines name="Optuna · train CV score per trial" data={d.optuna} x="x" keys={["score"]}/>}
+      {!!d?.decision_boundary&&<div className="contents [&>.glass]:min-w-0 [&_select]:max-w-full [&_select]:bg-white [&_select]:text-slate-900 [&_select]:[color-scheme:light] [&_option]:bg-white [&_option]:text-slate-900 dark:[&_select]:bg-slate-800 dark:[&_select]:text-slate-100 dark:[&_select]:[color-scheme:dark] dark:[&_option]:bg-slate-800 dark:[&_option]:text-slate-100"><DecisionBoundary data={d.decision_boundary} classes={classes}/></div>}
       {!!cv.length&&<Bars name="CV train · min / mean / max" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
     </div>
     {hasModelDetails&&<div className={GRID}>
