@@ -8,7 +8,6 @@ import { Bars, Lines, DecisionBoundary } from "@/components/classification/chart
 import { HeroCard, MetricTile, ReportSkeleton } from "@/components/classification/original/reportUi";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { ConfusionMatrix } from "@/components/shared/ConfusionMatrix";
 import { IrisLiveSimulator } from "@/components/iris/IrisLiveSimulator";
 import { useAppStore } from "@/lib/store";
 import { useJson } from "@/lib/data/loader";
@@ -73,21 +72,6 @@ function values(raw: Record<string, unknown>, seconds?: unknown): Run["values"] 
     log_loss: pick(raw, ["log_loss"]), train_seconds: finite(seconds) ? seconds : undefined,
   };
 }
-function MatrixOk(matrix: number[][], classes: string[]) {
-  return classes.length > 0 && matrix.length === classes.length && matrix.every(r => Array.isArray(r) && r.length === classes.length && r.every(v => finite(v) && v >= 0));
-}
-function classRows(run: Run) {
-  if (run.lab?.test.per_class?.length) return run.classes.map((name, i) => {
-    const p = run.lab?.test.per_class[i];
-    return { name, precision: p?.precision ?? null, recall: p?.recall ?? null, f1: p?.f1 ?? null };
-  });
-  if (!MatrixOk(run.matrix, run.classes)) return [];
-  // Exact point metrics from the same original confusion matrix; no cross-report mixing.
-  return run.classes.map((name, i) => {
-    const tp = run.matrix[i][i], actual = run.matrix[i].reduce((a,b)=>a+b,0), predicted = run.matrix.reduce((a,r)=>a+r[i],0);
-    return { name, precision: predicted ? tp / predicted : null, recall: actual ? tp / actual : null, f1: actual + predicted ? 2 * tp / (actual + predicted) : null };
-  });
-}
 function FamilyPicker({ runs, current, onSelect }: { runs: Run[]; current: Run; onSelect: (r: Run) => void }) {
   const available = FAMILIES.filter(f => runs.some(r=>r.family===f));
   const best = runs.find(r=>r.best);
@@ -130,24 +114,20 @@ function normalizedHistogram(rows: Point[]): Point[] {
 }
 function ModelGraphs({ run, classIdx, onClass }: { run: Run; classIdx: number; onClass:(i:number)=>void }) {
   const ev=run.lab?.test, curve=ev?.probability?.[classIdx];
-  const rows=classRows(run);
   const thresholds=[...(curve?.thresholds??[])].sort((a,b)=>(a.threshold??0)-(b.threshold??0));
   const cls=run.classes[classIdx]??"";
   return <>
     <div className={GRID}>
-      {MatrixOk(run.matrix,run.classes)&&<ConfusionMatrix labels={run.classes} matrix={run.matrix}/>}
-      {rows.some(r=>finite(r.precision)||finite(r.recall)||finite(r.f1))&&<Bars name="Precision / Recall / F1 по классам" data={rows} keys={["precision","recall","f1"]}/>}
       {!!run.importance.length&&<Bars name="Важность признаков · метод зависит от модели" data={run.importance.slice(0,12)} keys={["value"]}/>}
       {!!ev?.calibration?.length&&<Lines name="Calibration / Reliability · top-label" data={ev.calibration} x="predicted" keys={["observed"]} diagonal unit/>}
     </div>
     {!!ev?.probability?.length&&<>
       <div className="flex flex-wrap items-center gap-3"><label htmlFor="iris-ovr" className="text-xs font-medium">Класс для графиков OvR</label><select id="iris-ovr" aria-label="Класс для графиков OvR" className={SELECT} value={classIdx} onChange={e=>onClass(Number(e.target.value))}>{run.classes.map((c,i)=><option key={i} value={i}>{c}</option>)}</select></div>
       {curve&&<div className={GRID}>
-        {!!curve.curves?.length&&<><Lines name={`ROC OvR · ${cls} · AUC ${fmt(curve.roc_auc)}`} data={curve.curves} x="fpr" keys={["tpr"]} diagonal unit/><Lines name={`PR · ${cls} · AP ${fmt(curve.average_precision)}`} data={curve.curves} x="recall" keys={["precision"]} reference={curve.prevalence} unit/></>}
         {!!curve.histogram?.length&&<Lines name={`Probability distribution · ${cls} / остальные`} data={normalizedHistogram(curve.histogram)} x="score" keys={["negative","positive"]}/>}
         {!!thresholds.length&&<Lines name={`KS curve · ${cls} · ${fmt(curve.ks)}`} data={thresholds.map(r=>({threshold:r.threshold,tpr:r.recall??null,fpr:r.fpr??(r.specificity==null?null:1-r.specificity)}))} x="threshold" keys={["tpr","fpr"]}/>}
         {!!curve.curves?.length&&<><Lines name="Cumulative gains" data={curve.curves} x="population" keys={["gain"]} diagonal unit/><Lines name="Cumulative lift" data={curve.curves} x="population" keys={["lift"]} reference={1}/></>}
-        {!!thresholds.length&&<><Lines name="Метрики от порога · OvR" data={thresholds} x="threshold" keys={["precision","recall","f1"]}/><Lines name="MCC / G-Mean / Youden J · OvR" data={thresholds} x="threshold" keys={["mcc","g_mean","youden_j"]}/></>}
+        {!!thresholds.length&&<Lines name="Метрики от порога · OvR" data={thresholds} x="threshold" keys={["precision","recall","f1"]}/>}
       </div>}
       <p className="text-[11px] text-slate-500">OvR: один класс против остальных. Кривые порога не изменяют сохранённое многоклассовое решение.</p>
     </>}
@@ -171,8 +151,6 @@ function IrisDiagnostics({ d, classes, best, models }: { d?: Diagnostics; classe
       {!!d?.optuna?.length&&<Lines name="Optuna · train CV score per trial" data={d.optuna} x="x" keys={["score"]}/>}
       {!!cv.length&&<Bars name="CV train · min / mean / max" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
       {!!d?.correlation&&<Card><CardTitle>Корреляции признаков · train</CardTitle><div className="overflow-x-auto mt-3"><table className="w-full text-[11px] text-center"><thead><tr><th/>{d.correlation.features.map(f=><th key={f} className="p-1 break-words">{f}</th>)}</tr></thead><tbody>{d.correlation.matrix.map((r,i)=><tr key={i}><th className="p-1 break-words">{d.correlation!.features[i]}</th>{r.map((v,j)=><td key={j} className="p-2 rounded font-mono" style={{background:`rgba(${v>=0?"99,102,241":"244,63,94"},${Math.abs(v)*.45})`}}>{fmt(v,2)}</td>)}</tr>)}</tbody></table></div></Card>}
-      {d?.bootstrap&&<Card><CardTitle>Bootstrap · fixed model / test</CardTitle><p className="font-mono text-xl mt-3">95% CI: {fmt(d.bootstrap.lo)} — {fmt(d.bootstrap.hi)}</p><p className="text-xs text-slate-500 mt-1">{d.bootstrap.metric} · {d.bootstrap.replicates} реплик · IID-допущение, без учёта подбора модели.</p></Card>}
-      {d?.errors&&<Card><CardTitle>Ошибки лучшей модели · test</CardTitle>{d.errors.length?d.errors.map((e,i)=><div key={i} className="border-b border-border py-2 text-xs"><b>{e.actual} → {e.predicted}</b> · confidence {fmt(e.confidence)}<div className="text-slate-500 mt-1">{Object.entries(e.features).map(([k,v])=>`${k}: ${v}`).join(" · ")}</div></div>):<p className="text-sm mt-3">Ошибок на данном holdout нет.</p>}</Card>}
     </div>
   </section>;
 }
