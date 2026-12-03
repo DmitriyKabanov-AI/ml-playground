@@ -165,9 +165,40 @@ function IrisDiagnostics({ d, classes, best, models, run }: { d?: Diagnostics; c
       {!!d?.pdp_ice?.rows.length&&<Lines name={`PDP / ICE · ${d.pdp_ice.feature} → ${d.pdp_ice.target}`} data={d.pdp_ice.rows} x="x" keys={["mean",...Object.keys(d.pdp_ice.rows[0]??{}).filter(k=>k.startsWith("ice"))]}/>}
       {!!shap?.values.length&&<Bars name={`SHAP · mean |value| · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values.reduce((s,r)=>s+Math.abs(r[i]),0)/shap.values.length}))} keys={["impact"]}/>}
       {!!shap?.values[0]?.length&&<Bars name={`SHAP · первый объект validation · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values[0][i]}))} keys={["impact"]}/>}
-      {!!d?.decision_boundary&&<div className="min-w-0 lg:col-span-2 lg:[&_[role=img]]:!h-[540px] lg:[&_[aria-label=график]>div[style]]:!h-[540px] [&>.glass]:min-w-0 [&_select]:max-w-full [&_select]:bg-white [&_select]:text-slate-900 [&_select]:[color-scheme:light] [&_option]:bg-white [&_option]:text-slate-900 dark:[&_select]:bg-slate-800 dark:[&_select]:text-slate-100 dark:[&_select]:[color-scheme:dark] dark:[&_option]:bg-slate-800 dark:[&_option]:text-slate-100"><DecisionBoundary data={d.decision_boundary} classes={classes}/></div>}
-      {!!cv.length&&<Bars name="CV train · min / mean / max" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
+      {(!!d?.decision_boundary||!!cv.length)&&<div className={d?.decision_boundary&&cv.length?`${GRID} lg:col-span-2 iris-pca-cv-pair`:"contents"}>
+        {!!d?.decision_boundary&&<div className="min-w-0 iris-pca-fit [&>.glass]:min-w-0 [&_select]:max-w-full [&_select]:bg-white [&_select]:text-slate-900 [&_select]:[color-scheme:light] [&_option]:bg-white [&_option]:text-slate-900 dark:[&_select]:bg-slate-800 dark:[&_select]:text-slate-100 dark:[&_select]:[color-scheme:dark] dark:[&_option]:bg-slate-800 dark:[&_option]:text-slate-100"><DecisionBoundary data={d.decision_boundary} classes={classes}/></div>}
+        {!!cv.length&&<Bars name="CV train · min / mean / max" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
+      </div>}
     </div>
+
+      <style>{`
+        @media (min-width: 1024px) {
+          /* Stretch only the Iris PCA plot, using the CV card's actual row height.
+             The EChart ResizeObserver resizes its canvas to the plot's new box. */
+          .iris-pca-cv-pair > .iris-pca-fit > .glass {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+          }
+          .iris-pca-cv-pair > .iris-pca-fit > .glass > :not([aria-label="график"]) {
+            flex-shrink: 0;
+          }
+          .iris-pca-cv-pair > .iris-pca-fit select { align-self: flex-start; }
+          .iris-pca-cv-pair > .iris-pca-fit > .glass > [aria-label="график"] {
+            flex: 1 0 360px;
+            min-height: 360px;
+            position: relative;
+          }
+          .iris-pca-cv-pair > .iris-pca-fit > .glass > [aria-label="график"] > div {
+            position: absolute;
+            inset: 0;
+            height: 100% !important;
+          }
+          .iris-pca-cv-pair > .iris-pca-fit [aria-label="график"] [role="img"] {
+            height: 100% !important;
+          }
+        }
+      `}</style>
     {hasModelDetails&&<div className={GRID}>
       {!!run.importance.length&&<Bars name="Важность признаков · метод зависит от модели" data={run.importance.slice(0,12)} keys={["value"]}/>}
       {!!ev?.calibration?.length&&<Lines name="Calibration / Reliability · top-label" data={ev.calibration} x="predicted" keys={["observed"]} diagonal unit/>}
