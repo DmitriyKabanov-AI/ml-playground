@@ -117,30 +117,31 @@ function ModelGraphs({ run, classIdx, onClass }: { run: Run; classIdx: number; o
   const thresholds=[...(curve?.thresholds??[])].sort((a,b)=>(a.threshold??0)-(b.threshold??0));
   const cls=run.classes[classIdx]??"";
   return <>
-    <div className={GRID}>
-      {!!run.importance.length&&<Bars name="Важность признаков · метод зависит от модели" data={run.importance.slice(0,12)} keys={["value"]}/>}
-      {!!ev?.calibration?.length&&<Lines name="Calibration / Reliability · top-label" data={ev.calibration} x="predicted" keys={["observed"]} diagonal unit/>}
-    </div>
     {!!ev?.probability?.length&&<>
       <div className="flex flex-wrap items-center gap-3"><label htmlFor="iris-ovr" className="text-xs font-medium">Класс для графиков OvR</label><select id="iris-ovr" aria-label="Класс для графиков OvR" className={SELECT} value={classIdx} onChange={e=>onClass(Number(e.target.value))}>{run.classes.map((c,i)=><option key={i} value={i}>{c}</option>)}</select></div>
       {curve&&<div className={GRID}>
         {!!curve.histogram?.length&&<Lines name={`Probability distribution · ${cls} / остальные`} data={normalizedHistogram(curve.histogram)} x="score" keys={["negative","positive"]}/>}
         {!!thresholds.length&&<Lines name={`KS curve · ${cls} · ${fmt(curve.ks)}`} data={thresholds.map(r=>({threshold:r.threshold,tpr:r.recall??null,fpr:r.fpr??(r.specificity==null?null:1-r.specificity)}))} x="threshold" keys={["tpr","fpr"]}/>}
         {!!curve.curves?.length&&<><Lines name="Cumulative gains" data={curve.curves} x="population" keys={["gain"]} diagonal unit/><Lines name="Cumulative lift" data={curve.curves} x="population" keys={["lift"]} reference={1}/></>}
-        {!!thresholds.length&&<Lines name="Метрики от порога · OvR" data={thresholds} x="threshold" keys={["precision","recall","f1"]}/>}
+        {!!thresholds.length&&<><Lines name="Метрики от порога · OvR" data={thresholds} x="threshold" keys={["precision","recall","f1"]}/><Lines name="MCC / G-Mean / Youden J · OvR" data={thresholds} x="threshold" keys={["mcc","g_mean","youden_j"]}/></>}
       </div>}
       <p className="text-[11px] text-slate-500">OvR: один класс против остальных. Кривые порога не изменяют сохранённое многоклассовое решение.</p>
     </>}
     {run.source==="report.json"&&<p className="text-xs text-slate-500">Для этой модели показаны только результаты исходного отчёта. Графики другого эксперимента не подставляются.</p>}
   </>;
 }
-function IrisDiagnostics({ d, classes, best, models }: { d?: Diagnostics; classes: string[]; best: string|null; models: Model[] }) {
+function IrisCorrelation({ correlation }: { correlation: NonNullable<Diagnostics["correlation"]> }) {
+  return <div className="min-w-0"><CardTitle>Корреляции признаков · train</CardTitle><div className="overflow-x-auto mt-3"><table className="w-full text-[11px] text-center"><thead><tr><th/>{correlation.features.map(f=><th key={f} className="p-1 break-words">{f}</th>)}</tr></thead><tbody>{correlation.matrix.map((r,i)=><tr key={i}><th className="p-1 break-words">{correlation.features[i]}</th>{r.map((v,j)=><td key={j} className="p-2 rounded font-mono" style={{background:`rgba(${v>=0?"99,102,241":"244,63,94"},${Math.abs(v)*.45})`}}>{fmt(v,2)}</td>)}</tr>)}</tbody></table></div></div>;
+}
+function IrisDiagnostics({ d, classes, best, models, run }: { d?: Diagnostics; classes: string[]; best: string|null; models: Model[]; run: Run }) {
+  const ev=run.lab?.test;
+  const hasModelDetails=!!run.importance.length||!!ev?.calibration?.length;
   const shap=d?.shap;
   const cv=models.filter(m=>m.cv_scores?.length&&m.cv_scores.every(finite));
-  if(!d&&!cv.length)return null;
+  if(!d&&!cv.length&&!hasModelDetails)return null;
   return <section className="space-y-3">
     <h2 className="text-sm font-semibold">Диагностика обучения и данных</h2>
-    <p className="text-xs text-slate-500">Отдельные сохранённые эксперименты. Не переключаются вместе с основной моделью. Лучшая модель lab.json: {best??"—"}.</p>
+    <p className="text-xs text-slate-500">Отдельные сохранённые эксперименты не переключаются вместе с основной моделью. Важность признаков и Calibration относятся к выбранной модели. Лучшая модель lab.json: {best??"—"}.</p>
     <div className={GRID}>
       {!!d?.learning_curve?.length&&<Lines name="Learning Curve · Logistic Regression" data={d.learning_curve} x="x" keys={["train","validation"]}/>}
       {!!d?.validation_curve?.length&&<Lines name="Validation Curve · Logistic Regression / C" data={d.validation_curve} x="x" keys={["train","validation"]}/>}
@@ -150,8 +151,11 @@ function IrisDiagnostics({ d, classes, best, models }: { d?: Diagnostics; classe
       {!!shap?.values[0]?.length&&<Bars name={`SHAP · первый объект validation · ${shap.target}`} data={shap.features.map((name,i)=>({name,impact:shap.values[0][i]}))} keys={["impact"]}/>}
       {!!d?.optuna?.length&&<Lines name="Optuna · train CV score per trial" data={d.optuna} x="x" keys={["score"]}/>}
       {!!cv.length&&<Bars name="CV train · min / mean / max" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
-      {!!d?.correlation&&<Card><CardTitle>Корреляции признаков · train</CardTitle><div className="overflow-x-auto mt-3"><table className="w-full text-[11px] text-center"><thead><tr><th/>{d.correlation.features.map(f=><th key={f} className="p-1 break-words">{f}</th>)}</tr></thead><tbody>{d.correlation.matrix.map((r,i)=><tr key={i}><th className="p-1 break-words">{d.correlation!.features[i]}</th>{r.map((v,j)=><td key={j} className="p-2 rounded font-mono" style={{background:`rgba(${v>=0?"99,102,241":"244,63,94"},${Math.abs(v)*.45})`}}>{fmt(v,2)}</td>)}</tr>)}</tbody></table></div></Card>}
     </div>
+    {hasModelDetails&&<div className={GRID}>
+      {!!run.importance.length&&<Bars name="Важность признаков · метод зависит от модели" data={run.importance.slice(0,12)} keys={["value"]}/>}
+      {!!ev?.calibration?.length&&<Lines name="Calibration / Reliability · top-label" data={ev.calibration} x="predicted" keys={["observed"]} diagonal unit/>}
+    </div>}
   </section>;
 }
 export default function IrisPage(){return <ScenarioShell task="iris" heading="Iris"><IrisContent/></ScenarioShell>;}
@@ -190,9 +194,9 @@ function IrisContent(){
     <FamilyPicker runs={runs} current={current} onSelect={select}/>
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">{COLUMNS.filter(c=>c.key!=="train_seconds"&&finite(current.values[c.key])).map(c=><MetricTile key={c.key} label={c.label} value={display(c.key,current.values[c.key])}/>)}</div>
     <Comparison runs={runs} current={current} onSelect={select}/>
+    <section className="space-y-3"><h2 className="text-sm font-semibold">Демонстрационный симулятор Iris</h2><p className="text-xs text-slate-500">Симулятор использует исходные точки Iris; не является инференсом выбранной модели.</p>{iris?.points?.length?<IrisLiveSimulator data={iris.points} correlation={lab?.diagnostics?.correlation?<IrisCorrelation correlation={lab.diagnostics.correlation}/>:undefined}/>:<Card><p className="text-xs text-slate-500">{irisLoading?"Загрузка точек Iris…":`Точки недоступны${irisError?`: ${irisError}`:""}.`}</p>{lab?.diagnostics?.correlation&&<div className="mt-4"><IrisCorrelation correlation={lab.diagnostics.correlation}/></div>}</Card>}</section>
     <ModelGraphs key={current.id} run={current} classIdx={idx} onClass={setClassIndex}/>
-    <IrisDiagnostics d={lab?.diagnostics} classes={lab?.classes??current.classes} best={lab?.best_model??null} models={lab?.models??[]}/>
-    <section className="space-y-3"><h2 className="text-sm font-semibold">Демонстрационный симулятор Iris</h2><p className="text-xs text-slate-500">Симулятор использует исходные точки Iris; не является инференсом выбранной модели.</p>{iris?.points?.length?<IrisLiveSimulator data={iris.points}/>:<Card><p className="text-xs text-slate-500">{irisLoading?"Загрузка точек Iris…":`Точки недоступны${irisError?`: ${irisError}`:""}.`}</p></Card>}</section>
+    <IrisDiagnostics d={lab?.diagnostics} classes={lab?.classes??current.classes} best={lab?.best_model??null} models={lab?.models??[]} run={current}/>
     {lab&&<p className="text-[11px] text-slate-500">★ — выбор модели по сохранённой validation. Метрики и графики выбранной модели — test. {lab.split_note}</p>}
   </div>;
 }

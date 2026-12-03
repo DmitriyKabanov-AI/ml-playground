@@ -1,7 +1,7 @@
 "use client";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ProbabilityRadar } from "./ProbabilityRadar";
 import { IrisScatterMap } from "./IrisScatterMap";
 import { IrisPoint, predictIris } from "@/lib/data/iris";
@@ -15,7 +15,7 @@ const SLIDERS = [
 
 const COLORS: Record<string, string> = { setosa: "#10b981", versicolor: "#6366f1", virginica: "#f43f5e" };
 
-export function IrisLiveSimulator({ data }: { data: IrisPoint[] }) {
+export function IrisLiveSimulator({ data, correlation }: { data: IrisPoint[]; correlation?: ReactNode }) {
   const [values, setValues] = useState<Record<string, number>>(
     Object.fromEntries(SLIDERS.map((s) => [s.key, s.def]))
   );
@@ -26,7 +26,7 @@ export function IrisLiveSimulator({ data }: { data: IrisPoint[] }) {
 
   return (
     <div className="grid lg:grid-cols-2 gap-5 items-stretch">
-      <Card className="flex flex-col">
+      <Card className="flex flex-col min-w-0">
         <div className="flex items-center justify-between">
           <CardTitle>Live-симулятор цветка</CardTitle>
           <Badge tone="info" className="capitalize">{predicted}</Badge>
@@ -56,6 +56,8 @@ export function IrisLiveSimulator({ data }: { data: IrisPoint[] }) {
               </div>
             ))}
           </div>
+
+          {correlation}
 
           <div className="grid grid-cols-3 gap-2">
             {Object.entries(probs).map(([cls, p]) => (
