@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { ScenarioLabProvider, useScenarioLab, findLabModel } from "./ScenarioLabContext";
 import { LabDashboard } from "./LabDashboard";
+import { ModernLabDashboard, isModernLabTask } from "./ModernLabDashboard";
 
 function ScenarioContent({
   task,
@@ -16,7 +17,7 @@ function ScenarioContent({
   // additional model updates the lab metrics/charts below; it never replaces
   // the original page or its controls.
   if (children) return <>{children}</>;
-  return <LabDashboard task={task} heading={heading} />;
+  return isModernLabTask(task) ? <ModernLabDashboard task={task} heading={heading} /> : <LabDashboard task={task} heading={heading} />;
 }
 
 export function ScenarioShell({

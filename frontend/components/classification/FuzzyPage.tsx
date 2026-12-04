@@ -2,7 +2,7 @@
 
 import { ScenarioShell } from "@/components/classification/ScenarioShell";
 import { useScenarioLab } from "@/components/classification/ScenarioLabContext";
-import { LabDashboard } from "@/components/classification/LabDashboard";
+import { ModernLabDashboard } from "@/components/classification/ModernLabDashboard";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Lines } from "@/components/classification/charts/LabCharts";
 
@@ -33,7 +33,7 @@ function FuzzyOverview() {
           <div>
             <CardTitle>Fuzzy Rule-Based Classification · UCI HIGGS</CardTitle>
             <p className="text-xs text-slate-500 mt-2 max-w-4xl">
-              Три Gaussian membership functions на признак: low, medium и high. Комбинации образуют {fuzzy.rule_count ?? 27} нечётких правил. Степени принадлежности нормируются по сумме активаций правил.
+              Диагностика сохранённой нечёткой базы правил (не зависит от переключателя модели). Три Gaussian membership functions на признак: low, medium и high. Комбинации образуют {fuzzy.rule_count ?? 27} нечётких правил. Степени принадлежности нормируются по сумме активаций правил.
             </p>
           </div>
           <span className="rounded-xl border border-primary-500/20 bg-primary-500/5 px-3 py-2 text-xs text-primary-500">
@@ -44,7 +44,7 @@ function FuzzyOverview() {
           Важно: fuzzy membership degrees — степени поддержки классов, а не откалиброванные вероятности. ROC-AUC и PR-AUC здесь оценивают ранжирование по степени принадлежности.
         </p>
       </Card>
-      <div className="grid xl:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
         {membershipFunctions.map((item: any) => (
           <Lines
             key={item.feature}
@@ -87,10 +87,7 @@ function FuzzyOverview() {
 export default function FuzzyPage() {
   return (
     <ScenarioShell task={TASK} heading={HEADING}>
-      <div className="space-y-6">
-        <FuzzyOverview />
-        <LabDashboard task={TASK} heading={HEADING} />
-      </div>
+      <ModernLabDashboard task={TASK} heading={HEADING} afterComparison={<FuzzyOverview />} />
     </ScenarioShell>
   );
 }

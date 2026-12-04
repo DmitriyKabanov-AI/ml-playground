@@ -2,7 +2,7 @@
 
 import { ScenarioShell } from "@/components/classification/ScenarioShell";
 import { useScenarioLab } from "@/components/classification/ScenarioLabContext";
-import { LabDashboard } from "@/components/classification/LabDashboard";
+import { ModernLabDashboard } from "@/components/classification/ModernLabDashboard";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Bars } from "@/components/classification/charts/LabCharts";
 
@@ -39,7 +39,7 @@ function HierarchyOverview() {
           <div>
             <CardTitle>Иерархия товарных категорий · Amazon Reviews 2023</CardTitle>
             <p className="text-xs text-slate-500 mt-2">
-              Реальная таксономия из поля categories: корневая категория → подкатегория → конечный путь. В признаки передаётся текст карточки товара, а не целевая категория.
+              Таксономия датасета (не зависит от выбранной модели). Реальная таксономия из поля categories: корневая категория → подкатегория → конечный путь. В признаки передаётся текст карточки товара, а не целевая категория.
             </p>
           </div>
           <div className="rounded-xl border border-primary-500/20 bg-primary-500/5 px-3 py-2 text-xs text-primary-500">
@@ -72,7 +72,7 @@ function HierarchyOverview() {
           Глубина исходных путей: до {hierarchy.max_depth ?? "—"} уровней. В эксперименте конечные классы ограничены top-N по частоте только на train.
         </p>
       </Card>
-      <div className="grid xl:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
         <Bars name="Распределение товаров по корневым категориям" data={roots} keys={["count"]} />
         <Bars name="20 наиболее частых конечных категорий" data={leaves} keys={["count"]} />
       </div>
@@ -83,10 +83,7 @@ function HierarchyOverview() {
 export default function HierarchicalPage() {
   return (
     <ScenarioShell task={TASK} heading={HEADING}>
-      <div className="space-y-6">
-        <HierarchyOverview />
-        <LabDashboard task={TASK} heading={HEADING} />
-      </div>
+      <ModernLabDashboard task={TASK} heading={HEADING} afterComparison={<HierarchyOverview />} />
     </ScenarioShell>
   );
 }

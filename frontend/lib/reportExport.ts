@@ -167,13 +167,13 @@ async function modelViews(data: unknown, task: string) {
   }
   if (["arxiv_multilabel","yelp_reviews","amazon_hierarchical","higgs_fuzzy"].includes(task) && data.models.every(m=>obj(m)&&obj(m.test)&&obj(m.validation))) {
     return data.models.map((m,i)=>({index:i,name:m.name,displayed:true,compact_bytes:bytes(m),
-      frontend_sections:["Выбор модели","Все рассчитанные метрики","Сравнение моделей","Таблицы по классам","Графики по выбранному классу","Выбор модели на validation"],
+      frontend_sections:["Семейства и выбор модели","Основные метрики тестовой выборки","Сравнение всех моделей","Графики по выбранному классу","Диагностика обучения и данных"],
       splits:["test","validation"].map(split=>{const ev=m[split];return {split,
         metric_fields:obj(ev.metrics)?Object.keys(ev.metrics):[],
         confusion_matrix:!!(ev.confusion_matrix?.length||ev.label_confusions?.length),
         probability_classes:Array.isArray(ev.probability)?ev.probability.map((c:Obj,j:number)=>({class_index:j,curves:!!(Array.isArray(c?.curves)&&c.curves.length),thresholds:!!(Array.isArray(c?.thresholds)&&c.thresholds.length),histogram:!!(Array.isArray(c?.histogram)&&c.histogram.length)})):[],
         calibration:!!ev.calibration?.length};}),
-      note:"Общие разделы LabDashboard; данные доступны при выборе модели и выборки. Детальная проверка неиспользуемых полей выполнена только для Network."}));
+      note:"Основные карточки и таблица используют test; выборка графиков переключается отдельно. Не все сохранённые поля отображаются. Детальная проверка неиспользуемых полей выполнена только для Network."}));
   }
   return data.models.map((m,i)=>({index:i,name:obj(m)?m.name??null:null,compact_bytes:bytes(m),displayed:null,note:"Для этой задачи детальная привязка полей к элементам не проверена; исходные данные сохранены и текущий экран записан отдельно."}));
 }
@@ -187,9 +187,9 @@ export async function downloadTaskReport(task: string) {
     try {const u=new URL(e.name);return u.origin===location.origin && u.pathname.startsWith(base) && /\.json$/i.test(u.pathname)?[u.pathname]:[];} catch{return [];}
   });
   const urls=new Set([base+"lab.json", ...observed]);
-  if (["flight_delays","accident_severity"].includes(task)) urls.add(base+"report.json");
-  // Network and Iris: single authoritative source lab.json; never fetch stale report.json / results.json.
-  if (task==="network_intrusion"||task==="iris") {urls.clear();urls.add(base+"lab.json");}
+  if (task==="flight_delays") urls.add(base+"report.json");
+  // Single authoritative lab.json for these tasks; never fetch stale report.json / results.json.
+  if (["network_intrusion","iris","accident_severity","arxiv_multilabel","yelp_reviews","amazon_hierarchical","higgs_fuzzy"].includes(task)) {urls.clear();urls.add(base+"lab.json");}
   const sources = await Promise.all([...urls].map(async url=>{
     const pageTiming=timing(url);
     try {
@@ -212,4 +212,3 @@ export async function downloadTaskReport(task: string) {
   const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});
   const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${task}_Report.json`;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
 }
-
