@@ -1,117 +1,151 @@
 "use client";
-import { OriginalExtraGraphs } from "@/components/classification/ScenarioShell";
-import { ExtendedModelChoices, OriginalMetrics } from "@/components/classification/ScenarioLabContext";
-import { useState, lazy, Suspense } from "react";
+import { useId, useMemo, useState, lazy, Suspense } from "react";
+import { useScenarioLab } from "@/components/classification/ScenarioLabContext";
+import type { Model, Report } from "@/components/classification/labTypes";
+import { Bars, Lines } from "@/components/classification/charts/LabCharts";
 import { LazyPlot } from "@/components/classification/charts/LazyPlot";
-import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend, CartesianGrid,
-  LineChart, Line,
-} from "@/components/classification/charts/ScenarioCharts";
-import { Card } from "@/components/ui/Card";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, Legend, CartesianGrid, LineChart, Line } from "@/components/classification/charts/ScenarioCharts";
+import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import type { MapData } from "./AccidentGeoMap";
 const AccidentGeoMap = lazy(() => import("./AccidentGeoMap"));
-import {
-  HeroCard, MetricTile, ModelChips, NarrativeCard, SparkRunCard, ImportanceCard,
-  SectionTitle, ReportError, ReportSkeleton,
-} from "@/components/classification/original/reportUi";
-import {
-  AccidentsReport, MulticlassModel, REPORT_SLUGS, useReport,
-  fmtPct, fmtNum, fmtInt, fmtCompact,
-} from "@/lib/data/reports";
+import { HeroCard, MetricTile, NarrativeCard, SparkRunCard, SectionTitle, ReportError, ReportSkeleton } from "@/components/classification/original/reportUi";
+import { AccidentsReport, REPORT_SLUGS, useReport, fmtPct, fmtInt, fmtCompact } from "@/lib/data/reports";
 
-const CLASS_COLORS: Record<string, string> = {
-  S1: "#34d399", S2: "#0ea5e9", S3: "#f59e0b", S4: "#f43f5e",
-};
+const GRID = "grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0";
+const SELECT = "rounded-lg border border-border bg-bg px-3 py-2 text-xs text-slate-900 dark:text-slate-100 max-w-full [color-scheme:light] dark:[color-scheme:dark]";
+const CLASS_COLORS: Record<string, string> = { S1: "#34d399", S2: "#0ea5e9", S3: "#f59e0b", S4: "#f43f5e" };
 const colorOf = (c: string) => CLASS_COLORS[c] ?? "#6366f1";
-
-/* ---------- macro vs weighted по всем моделям ---------- */
-function MacroWeightedCard({ models }: { models: MulticlassModel[] }) {
-  const data = models.map((m) => ({
-    name: m.name.replace("Baseline · ", "base · "),
-    "macro-F1": m.metrics.f1_macro,
-    "weighted-F1": m.metrics.f1_weighted,
-    accuracy: m.metrics.accuracy,
-    "balanced acc.": m.metrics.balanced_accuracy,
-  }));
-  return (
-    <Card>
-      <SectionTitle>Как качество модели зависит от способа оценки</SectionTitle>
-      <p className="text-xs text-slate-500 mt-2">
-        Доля верных ответов может скрывать слабую работу на редких классах. Macro-F1 учитывает каждый класс одинаково: и пропуски, и лишние ответы. В предыдущем прогоне правило «всегда S2» давало 79,7% верных при macro-F1 всего 0,222.
-      </p>
-      <ResponsiveContainer width="100%" height={320}>
-        <BarChart data={data} margin={{ left: 0, right: 8, top: 12 }}>
-          <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-          <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} angle={-12} textAnchor="end" height={52} />
-          <YAxis domain={[0, 1]} tick={{ fontSize: 11 }} width={34} />
-          <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12 }} formatter={(v: number) => Number(v).toFixed(4)} />
-          <Legend wrapperStyle={{ fontSize: 11 }} />
-          <Bar dataKey="macro-F1" fill="#8b5cf6" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="weighted-F1" fill="#34d399" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="accuracy" fill="#94a3b8" radius={[4, 4, 0, 0]} />
-          <Bar dataKey="balanced acc." fill="#f59e0b" radius={[4, 4, 0, 0]} />
-        </BarChart>
-      </ResponsiveContainer>
-    </Card>
-  );
+const FAMILIES = ["Baseline", "Линейные", "Деревья", "Бустинг", "SVM", "KNN", "Bayes", "LDA / QDA", "Нейросети", "Другие"] as const;
+type Family = typeof FAMILIES[number];
+function family(name: string): Family {
+  const n = name.toLowerCase();
+  if (/baseline|dummy|majority|constant|всегда|случайн|^prior$/.test(n)) return "Baseline";
+  if (/boost|xgb|lightgbm|catboost|\bgbt\b|\bhgb\b/.test(n)) return "Бустинг";
+  if (/forest|tree|дерев|\brf\b|\bdt\b/.test(n)) return "Деревья";
+  if (/logreg|logistic|elastic|ridge|perceptron|\bsgd\b|логист/.test(n)) return "Линейные";
+  if (/svm|svc|support vector/.test(n)) return "SVM";
+  if (/k[ -]*nn|neighbor|neighbour|сосед/.test(n)) return "KNN";
+  if (/bayes|\bgnb\b|\bnb\b/.test(n)) return "Bayes";
+  if (/discriminant|\blda\b|\bqda\b/.test(n)) return "LDA / QDA";
+  if (/mlp|neural|нейро/.test(n)) return "Нейросети";
+  return "Другие";
 }
-
-/* ---------- per-class ---------- */
-function PerClassCard({ model, classes, rare, desc }: {
-  model: MulticlassModel; classes: string[]; rare: string[]; desc: Record<string, string>;
-}) {
-  const data = classes.map((c) => ({ cls: c, recall: model.per_class[c].recall * 100 }));
-  return (
-    <Card>
-      <SectionTitle>Качество по классам</SectionTitle>
-      <ResponsiveContainer width="100%" height={200}>
-        <BarChart data={data}>
-          <XAxis dataKey="cls" tick={{ fontSize: 12 }} />
-          <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} unit="%" width={42} />
-          <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12 }} formatter={(v: number) => `${v.toFixed(1)}%`} labelFormatter={(l) => `Распознано · ${l}`} />
-          <Bar dataKey="recall" radius={[8, 8, 0, 0]}>
-            {data.map((d) => <Cell key={d.cls} fill={colorOf(d.cls)} />)}
-          </Bar>
-        </BarChart>
-      </ResponsiveContainer>
-      <table className="w-full text-sm mt-2">
-        <thead className="text-xs text-slate-500 border-b border-border">
-          <tr>
-            <th className="text-left py-2">Класс</th>
-            <th className="text-right">Верных среди ответов</th>
-            <th className="text-right">Распознано</th>
-            <th className="text-right">F1</th>
-            <th className="text-right">Аварий</th>
-          </tr>
-        </thead>
-        <tbody>
-          {classes.map((c) => {
-            const p = model.per_class[c];
-            return (
-              <tr key={c} className="border-b border-border/50" title={desc[c]}>
-                <td className="py-2">
-                  <span className="inline-block h-2.5 w-2.5 rounded-full mr-2" style={{ background: colorOf(c) }} />
-                  {c}
-                  {rare.includes(c) && <Badge tone="danger" className="ml-2">редкий</Badge>}
-                </td>
-                <td className="text-right font-mono">{fmtPct(p.precision)}</td>
-                <td className="text-right font-mono">{fmtPct(p.recall)}</td>
-                <td className="text-right font-mono">{fmtNum(p.f1)}</td>
-                <td className="text-right font-mono text-slate-500">{fmtInt(p.support)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </Card>
-  );
+type Values = Record<string, number | undefined>;
+type Run = { id: string; name: string; source: "lab.json" | "report.json"; family: Family; best: boolean; baseline: boolean; values: Values; classes: string[]; matrix: number[][]; perClass: { name: string; precision: number | null; recall: number | null; f1: number | null }[]; importance: { name: string; value: number }[]; lab?: Model };
+type Column = { key: string; label: string; lower?: boolean; pct?: boolean };
+const COLUMNS: Column[] = [
+  { key: "f1_macro", label: "Macro F1" },
+  { key: "mcc", label: "MCC" },
+  { key: "balanced_accuracy", label: "Balanced Accuracy", pct: true },
+  { key: "accuracy", label: "Accuracy", pct: true },
+  { key: "f1_weighted", label: "Weighted F1" },
+  { key: "precision_macro", label: "Precision macro" },
+  { key: "qwk", label: "QWK" },
+  { key: "roc_auc_ovr_macro", label: "ROC-AUC macro" },
+  { key: "average_precision_macro", label: "AP macro" },
+  { key: "train_seconds", label: "Время обучения", lower: true },
+];
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const fmt = (v: unknown, digits = 4) => finite(v) ? v.toFixed(digits) : "—";
+const num = (v: unknown) => finite(v) ? v : null;
+function pick(raw: Record<string, unknown>, ...keys: string[]): number | undefined {
+  for (const k of keys) if (finite(raw[k])) return raw[k] as number;
+  return undefined;
 }
-
+function display(c: Column, v: unknown) {
+  if (!finite(v)) return "—";
+  if (c.pct) return `${(100 * v).toFixed(2)}%`;
+  if (c.key === "train_seconds") {
+    if (v >= 60) { const s = Math.round(v); return `${Math.floor(s / 60)} мин ${s % 60} с`; }
+    return `${Number(v.toFixed(2))} с`;
+  }
+  return fmt(v);
+}
+function metricValues(raw: Record<string, unknown>, seconds: unknown): Values {
+  return {
+    f1_macro: pick(raw, "f1_macro"), mcc: pick(raw, "mcc"),
+    balanced_accuracy: pick(raw, "balanced_accuracy"), accuracy: pick(raw, "accuracy"),
+    f1_weighted: pick(raw, "f1_weighted"), precision_macro: pick(raw, "precision_macro"),
+    qwk: pick(raw, "qwk", "quadratic_weighted_kappa"),
+    roc_auc_ovr_macro: pick(raw, "roc_auc_ovr_macro"),
+    average_precision_macro: pick(raw, "average_precision_macro"),
+    train_seconds: finite(seconds) ? seconds : undefined,
+  };
+}
+// Do not merge metrics from independent experiments, even if the model names match.
+function makeRuns(report: AccidentsReport, lab: Report | null | undefined): Run[] {
+  const original: Run[] = report.models.map(m => {
+    const classes = report.meta.classes;
+    const perClass = classes.map(name => ({ name, precision: num(m.per_class?.[name]?.precision), recall: num(m.per_class?.[name]?.recall), f1: num(m.per_class?.[name]?.f1) }));
+    const values = metricValues(m.metrics as unknown as Record<string, unknown>, (m as unknown as {train_seconds?: unknown}).train_seconds);
+    perClass.forEach(c => { values[`recall:${c.name}`] = c.recall ?? undefined; });
+    return { id: `report:${m.name}`, name: m.name, source: "report.json", family: m.is_baseline ? "Baseline" : family(m.name), best: m.is_best, baseline: m.is_baseline, values, classes, matrix: m.confusion_matrix ?? [], perClass, importance: m.feature_importance ?? [] };
+  });
+  const extended: Run[] = (lab?.models ?? []).map(m => {
+    const classes = lab!.classes;
+    const perClass = classes.map((name, i) => ({ name, precision: num(m.test.per_class?.[i]?.precision), recall: num(m.test.per_class?.[i]?.recall), f1: num(m.test.per_class?.[i]?.f1) }));
+    const values = metricValues(m.test.metrics, m.train_seconds);
+    perClass.forEach(c => { values[`recall:${c.name}`] = c.recall ?? undefined; });
+    const group = family(m.name);
+    return { id: `lab:${m.name}`, name: m.name, source: "lab.json", family: group, best: m.name === lab?.best_model, baseline: group === "Baseline", values, classes, matrix: m.test.confusion_matrix ?? [], perClass, importance: m.feature_importance ?? [], lab: m };
+  });
+  return [...original, ...extended];
+}
+function FamilyPicker({ runs, current, onSelect }: { runs: Run[]; current: Run; onSelect: (r: Run) => void }) {
+  const available = FAMILIES.filter(f => runs.some(r=>r.family===f));
+  const best = runs.find(r=>r.source==="lab.json"&&r.best)??runs.find(r=>r.best);
+  return <div className="space-y-3">
+    <div className="flex flex-wrap gap-3 items-center">
+      <div role="group" aria-label="Семейство моделей US Accidents" className="flex flex-wrap flex-1 gap-1 rounded-xl border border-border p-1 min-w-0">
+        {available.map(f=><button key={f} type="button" aria-pressed={current.family===f} onClick={()=>{if(current.family!==f){const next=best?.family===f?best:runs.find(r=>r.family===f);if(next)onSelect(next);}}} className={`min-w-[5rem] flex-1 rounded-lg px-3 py-2 text-xs font-semibold transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${current.family===f?"bg-gradient-to-b from-indigo-400 to-indigo-600 text-white shadow-lg shadow-indigo-500/30":"hover:bg-slate-500/10"}`}>{f}{best?.family===f?" ★":""}</button>)}
+      </div>
+      <a href="#accidents-comparison" className="rounded-xl border border-border px-4 py-2 text-sm font-medium hover:border-primary-500/50">Сравнить</a>
+    </div>
+    <div role="group" aria-label="Выбор модели US Accidents" className="flex flex-wrap gap-2">
+      {runs.filter(r=>r.family===current.family).map(r=><button key={r.id} type="button" aria-pressed={r.id===current.id} onClick={()=>onSelect(r)} className={`rounded-full border px-5 py-2 text-sm font-medium transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-400 ${r.id===current.id?"border-indigo-500 bg-gradient-to-b from-indigo-400 to-indigo-600 text-white shadow-lg shadow-indigo-500/30":"border-border hover:border-indigo-500/50"}`}>{r.name}{r.best?" ★":""}{runs.some(other=>other.id!==r.id&&other.name===r.name)&&<span className="ml-2 text-[10px] opacity-80">{r.source}</span>}</button>)}
+    </div>
+  </div>;
+}
+function AccidentModelButton({ run, active, onSelect, filterId }: { run: Run; active: boolean; onSelect: () => void; filterId: string }) {
+  return <button type="button" aria-pressed={active} className="mc-btn" onClick={onSelect}>
+    <span aria-hidden="true" className="mc-spin mc-spin-blur" style={{ filter: `blur(2em) url(#${filterId}-1)` }} />
+    <span aria-hidden="true" className="mc-spin mc-spin-intense" style={{ filter: `blur(.25em) url(#${filterId}-2)` }} />
+    <span className="mc-border"><span aria-hidden="true" className="mc-spin mc-spin-inside" style={{ filter: `blur(2px) url(#${filterId}-3)` }} /><span className="mc-face"><b>{run.name}{run.best ? " ★" : ""}</b><small>{run.source}</small></span></span>
+  </button>;
+}
+function Comparison({ runs, current, onSelect, rare }: { runs: Run[]; current: Run; onSelect: (r: Run) => void; rare: string[] }) {
+  const [sort, setSort] = useState("f1_macro");
+  const filterId = `accidents-mc-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const columns: Column[] = [...COLUMNS.filter(c=>c.key!=="train_seconds"), ...rare.map(c=>({key:`recall:${c}`,label:`Recall ${c}`,pct:true})), COLUMNS[COLUMNS.length-1]].filter(c=>runs.some(r=>finite(r.values[c.key])));
+  const column = columns.find(c=>c.key===sort)??columns[0];
+  const sorted = [...runs].sort((a,b)=>{
+    if(a.baseline!==b.baseline)return a.baseline?1:-1;
+    if(!column)return a.name.localeCompare(b.name);
+    const x=a.values[column.key], y=b.values[column.key];
+    if(!finite(x))return finite(y)?1:0;
+    if(!finite(y))return -1;
+    return column.lower?x-y:y-x;
+  });
+  return <Card id="accidents-comparison" className="mc-comparison !p-4 space-y-3 scroll-mt-24">
+    <svg aria-hidden="true" style={{position:"absolute",width:0,height:0}}>
+      <filter id={`${filterId}-1`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 9 0" /></filter>
+      <filter id={`${filterId}-2`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 3 0" /></filter>
+      <filter id={`${filterId}-3`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0.2 0 0  0 1 0.2 0 0  0 0 1 0.2 0  0 0 0 2 0" /></filter>
+    </svg>
+    <CardTitle>Сравнение всех моделей</CardTitle>
+    <p className="text-[11px] text-slate-500">Сохранённые результаты test. ★ — лучшая модель по исходному отчёту (для lab.json — validation). Разные источники могут иметь разные выборки и параметры; одноимённые независимые эксперименты не объединяются. «—» — нет данных.</p>
+    {column&&<select aria-label="Сортировка моделей" value={column.key} onChange={e=>setSort(e.target.value)} className="mc-sort rounded-lg border border-border px-3 py-2 text-xs max-w-full">{columns.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select>}
+    <div className="mc-table-wrap"><table className="mc-table w-full" role="table" aria-label="Сравнение всех моделей US Accidents">
+      <colgroup><col className="mc-col-model"/>{columns.map(c=><col key={c.key} className={c.key==="train_seconds"?"mc-col-time":undefined}/>)}</colgroup>
+      <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader" className="mc-model-cell text-left">Модель</th>{columns.map(c=><th key={c.key} scope="col" role="columnheader" aria-sort={column?.key===c.key?(c.lower?"ascending":"descending"):"none"} className="text-right">{c.label}{column?.key===c.key?(c.lower?" ↑":" ↓"):""}</th>)}</tr></thead>
+      <tbody role="rowgroup">{sorted.map((r,i)=><tr key={r.id} role="row" className={`border-t border-border ${r.baseline&&i>0&&!sorted[i-1].baseline?"border-t-2":""}`}><td role="cell" className="mc-model-cell font-semibold"><AccidentModelButton run={r} active={r.id===current.id} onSelect={()=>onSelect(r)} filterId={filterId}/></td>{columns.map(c=><td role="cell" key={c.key} data-label={c.label} className="font-mono text-right tabular-nums"><span className="mc-value">{display(c,r.values[c.key])}</span></td>)}</tr>)}</tbody>
+    </table></div>
+  </Card>;
+}
 /* ---------- confusion K×K ---------- */
-function ConfusionCard({ model, classes }: { model: MulticlassModel; classes: string[] }) {
+function ConfusionCard({ cm, classes }: { cm: number[][]; classes: string[] }) {
   const [mode, setMode] = useState<"pct" | "count">("pct");
-  const cm = model.confusion_matrix;
   return (
     <Card>
       <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -169,7 +203,7 @@ function ConfusionCard({ model, classes }: { model: MulticlassModel; classes: st
         </table>
       </div>
       <p className="text-[11px] text-slate-500 mt-3">
-        Классы упорядочены по тяжести: ошибка «S4 → S1» хуже, чем «S4 → S3». Это учитывает квадратичный κ.
+        Строки — фактические классы, столбцы — прогноз. Проценты рассчитаны внутри каждого фактического класса.
       </p>
     </Card>
   );
@@ -187,7 +221,7 @@ function AccidentMap({ meta }: { meta?: MapData }) {
 function EdaBlock({ eda, classes }: { eda: AccidentsReport["eda"]; classes: string[] }) {
   const yearData = eda.by_year.map((y) => ({ ...y, year: String(y.year) }));
   return (
-    <div className="grid lg:grid-cols-2 gap-5">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
       <Card>
         <SectionTitle>Баланс классов (лог-шкала)</SectionTitle>
         <ResponsiveContainer width="100%" height={240}>
@@ -247,148 +281,77 @@ function EdaBlock({ eda, classes }: { eda: AccidentsReport["eda"]; classes: stri
   );
 }
 
-/* ---------- таблица моделей ---------- */
-function ModelTable({ models, selectedName, rare }: { models: MulticlassModel[]; selectedName: string; rare: string[] }) {
-  return (
-    <Card>
-      <SectionTitle>Сравнение моделей на тесте</SectionTitle>
-      <div className="mt-4 overflow-x-auto scrollbar-thin">
-        <table className="w-full text-sm">
-          <thead className="text-xs text-slate-500 border-b border-border">
-            <tr>
-              <th className="text-left py-2">Модель</th>
-              <th className="text-right">macro-F1</th>
-              <th className="text-right">weighted-F1</th>
-              <th className="text-right">Разрыв</th>
-              <th className="text-right">Доля верных</th>
-              <th className="text-right">MCC</th>
-              <th className="text-right">QWK</th>
-              {rare.map((c) => <th key={c} className="text-right">Распознано {c}</th>)}
-            </tr>
-          </thead>
-          <tbody>
-            {models.map((m) => (
-              <tr key={m.name} className={`border-b border-border/50 ${m.name === selectedName ? "bg-indigo-500/5" : ""}`}>
-                <td className="py-2">
-                  {m.name}
-                  {m.is_best && <Badge tone="success" className="ml-2">лучшая</Badge>}
-                  {m.is_baseline && <Badge tone="danger" className="ml-2">простое правило</Badge>}
-                  {m.name === selectedName && <Badge tone="info" className="ml-2">выбрана</Badge>}
-                </td>
-                <td className={`text-right font-mono ${m.is_best ? "font-bold text-emerald-500" : ""}`}>{fmtNum(m.metrics.f1_macro, 4)}</td>
-                <td className="text-right font-mono">{fmtNum(m.metrics.f1_weighted, 4)}</td>
-                <td className="text-right font-mono text-amber-500">{fmtNum(m.metrics.f1_weighted - m.metrics.f1_macro, 3)}</td>
-                <td className="text-right font-mono">{fmtPct(m.metrics.accuracy)}</td>
-                <td className="text-right font-mono">{fmtNum(m.metrics.mcc, 3)}</td>
-                <td className="text-right font-mono">{fmtNum(m.metrics.qwk, 3)}</td>
-                {rare.map((c) => <td key={c} className="text-right font-mono">{fmtPct(m.per_class[c]?.recall)}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
-  );
+function ModelGraphs({ run, classIndex, setClassIndex }: { run: Run; classIndex: number; setClassIndex: (i:number)=>void }) {
+  const ev = run.lab?.test, curve = ev?.probability?.[classIndex];
+  const thresholds = [...(curve?.thresholds??[])].sort((a,b)=>(a.threshold??0)-(b.threshold??0));
+  const cls = run.classes[classIndex]??"";
+  const hasRecall = run.perClass.some(c=>finite(c.recall));
+  const hasMatrix = run.matrix.length===run.classes.length && run.matrix.length>0 && run.matrix.every(row=>row.length===run.classes.length&&row.every(finite));
+  return <section className="space-y-3">
+    <h2 className="text-sm font-semibold">Графики выбранной модели</h2>
+    {(hasRecall||hasMatrix)&&<div className={GRID}>
+      {hasRecall&&<Card><SectionTitle>Распознано по классам · Recall</SectionTitle><ResponsiveContainer width="100%" height={300}><BarChart data={run.perClass.map(c=>({name:c.name,recall:c.recall==null?null:100*c.recall}))}><XAxis dataKey="name" tick={{fontSize:12}}/><YAxis domain={[0,100]} tick={{fontSize:11}} unit="%" width={42}/><Tooltip formatter={(v:number)=>finite(v)?`${v.toFixed(2)}%`:"—"}/><Bar dataKey="recall" radius={[6,6,0,0]}>{run.perClass.map(c=><Cell key={c.name} fill={colorOf(c.name)}/>)}</Bar></BarChart></ResponsiveContainer></Card>}
+      {hasMatrix&&<ConfusionCard cm={run.matrix} classes={run.classes}/>}
+    </div>}
+    {!!ev?.probability?.length&&<>
+      <div className="flex flex-wrap items-center gap-3"><label htmlFor="accidents-ovr" className="text-xs font-medium">Класс для графиков OvR</label><select id="accidents-ovr" className={SELECT} value={classIndex} onChange={e=>setClassIndex(Number(e.target.value))}>{run.classes.map((c,i)=><option key={i} value={i} className="bg-bg text-slate-900 dark:text-slate-100">{c}</option>)}</select></div>
+      {curve&&<div className={GRID}>
+        {!!curve.curves?.length&&<Lines name={`PR · ${cls} · AP ${fmt(curve.average_precision)}`} data={curve.curves} x="recall" keys={["precision"]} reference={curve.prevalence} unit/>}
+        {!!thresholds.length&&<Lines name={`KS curve · ${cls} · ${fmt(curve.ks)}`} data={thresholds.map(r=>({threshold:r.threshold,tpr:r.recall??null,fpr:r.fpr??(r.specificity==null?null:1-r.specificity)}))} x="threshold" keys={["tpr","fpr"]}/>}
+        {!!thresholds.length&&<><Lines name="Метрики от порога · OvR" data={thresholds} x="threshold" keys={["precision","recall","f1"]}/><Lines name="MCC / G-Mean / Youden J · OvR" data={thresholds} x="threshold" keys={["mcc","g_mean","youden_j"]}/></>}
+      </div>}
+      <p className="text-[11px] text-slate-500">OvR: один класс против остальных. Кривые порога не изменяют сохранённое многоклассовое решение.</p>
+    </>}
+    {!hasRecall&&!hasMatrix&&!ev?.probability?.length&&<p className="text-xs text-slate-500">Для выбранного эксперимента нет сохранённых графиков.</p>}
+  </section>;
 }
-
-/* ---------- страница ---------- */
+function TrainingDiagnostics({ lab, run }: { lab?: Report | null; run: Run }) {
+  const cv=(lab?.models??[]).filter(m=>m.cv_scores?.length&&m.cv_scores.every(finite));
+  const d=lab?.diagnostics, ev=run.lab?.test;
+  return <div className={GRID}>
+    {!!cv.length&&<Bars name="CV train · min / mean / max · lab.json" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
+    {!!d?.learning_curve?.length&&<Lines name="Learning Curve · lab.json" data={d.learning_curve} x="x" keys={["train","validation"]}/>}
+    {!!d?.validation_curve?.length&&<Lines name="Validation Curve · lab.json" data={d.validation_curve} x="x" keys={["train","validation"]}/>}
+    {!!d?.optuna?.length&&<Lines name="Optuna · train CV score per trial" data={d.optuna} x="x" keys={["score"]}/>}
+    {!!run.importance.length&&<Bars name="Важность признаков · метод зависит от модели" data={run.importance.slice(0,12)} keys={["value"]}/>}
+    {!!ev?.calibration?.length&&<Lines name="Calibration / Reliability · top-label" data={ev.calibration} x="predicted" keys={["observed"]} diagonal unit/>}
+  </div>;
+}
 export default function AccidentsPage() {
   const { report, error } = useReport<AccidentsReport>(REPORT_SLUGS.accidents);
-  const [modelIdx, setModelIdx] = useState<number | null>(null);
-
-  if (error) return <div className="space-y-4"><ReportError message={error} /></div>;
-  if (!report) return <ReportSkeleton />;
-
-  const models = report.models;
-  const idx = modelIdx ?? Math.max(0, models.findIndex((m) => m.is_best));
-  const model = models[idx];
-  const m = model.metrics;
-  const classes = report.meta.classes;
-  const rare = report.meta.rare_classes;
-  const n = report.meta.narrative;
-  const nr = n as unknown as Record<string, string>;
-  const gap = m.f1_weighted - m.f1_macro;
-
-  return (
-    <div className="space-y-6">
-      <HeroCard
-        kicker={report.meta.title}
-        title={model.name}
-        badges={[
-          ...(model.is_best ? [{ text: "лучшая", tone: "success" as const }] : []),
-          ...(model.is_baseline ? [{ text: "простое правило", tone: "danger" as const }] : []),
-        ]}
-        value={fmtNum(m.f1_macro, 4)}
-        valueLabel="macro-F1"
-        subtitle={report.meta.subtitle}
-        side={
-          <>
-            <Badge tone="success">weighted-F1 {fmtNum(m.f1_weighted, 3)}</Badge>
-            <Badge>Доля верных {fmtPct(m.accuracy)}</Badge>
-          </>
-        }
-      />
-
-      <div className="flex flex-wrap gap-2">
-        <Badge>{report.meta.dataset}</Badge>
-        <Badge>{fmtCompact(report.meta.n_samples)} аварий</Badge>
-        <Badge tone="danger">самый частый : самый редкий = {fmtInt(report.meta.target_stats.imbalance_ratio)} : 1</Badge>
-        <Badge tone="info">{report.meta.n_features} признаков</Badge>
-        <Badge tone="warning">редкие классы: {rare.join(", ") || "—"}</Badge>
-      </div>
-
-      <Card><SectionTitle>Что мы решаем</SectionTitle><p className="text-sm mt-2">Аварии уже произошли. По штату, координатам, времени, погоде и дорожным объектам модель оценивает влияние аварии на движение (S1–S4). Она не предсказывает, где произойдёт авария, и не оценивает опасность дорог. S4 означает максимальное влияние на движение, а не тяжесть травм.</p></Card>
-      <ModelChips models={models} idx={idx} onSelect={setModelIdx} />
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <MetricTile label="macro-F1" value={fmtNum(m.f1_macro, 4)} tone="text-emerald-500" hint="Средняя F1 по классам с равным весом" />
-        <MetricTile label="weighted-F1" value={fmtNum(m.f1_weighted, 4)} hint="F1, взвешенная поддержкой классов" />
-        <MetricTile label="Разрыв w − m" value={fmtNum(gap, 3)} tone={gap > 0.05 ? "text-amber-500" : ""} hint="Чем больше, тем сильнее усреднение прячет редкие классы" />
-        <MetricTile label="Доля верных" value={fmtPct(m.accuracy)} tone="text-slate-500" />
-        <MetricTile label="Средняя доля распознанных" value={fmtPct(m.balanced_accuracy)} hint="= macro-recall" />
-        <MetricTile label="MCC" value={fmtNum(m.mcc, 3)} />
-        <MetricTile label="Cohen κ" value={fmtNum(m.kappa, 3)} />
-        <MetricTile label="Квадр. κ" value={fmtNum(m.qwk, 3)} hint="Учитывает порядок классов" />
-        <MetricTile label="Верный класс среди двух" value={fmtPct(m.top2_accuracy)} hint="Истинный класс среди двух самых вероятных" />
-        <MetricTile label="Средняя точность / полнота" value={`${fmtPct(m.precision_macro, 0)} / ${fmtPct(m.recall_macro, 0)}`} />
-      </div>
-
-      <MacroWeightedCard models={models} />
-
-      <div className="grid lg:grid-cols-2 gap-5">
-        <PerClassCard model={model} classes={classes} rare={rare} desc={report.meta.class_descriptions} />
-        <ConfusionCard model={model} classes={classes} />
-      </div>
-
-      <AccidentMap meta={(report as AccidentsReport & { map_data?: MapData }).map_data} />
-      <EdaBlock eda={report.eda} classes={classes} />
-
-      <div className="grid lg:grid-cols-2 gap-5">
-        <ImportanceCard items={model.feature_importance} />
-        <ModelTable models={models} selectedName={model.name} rare={rare} />
-      </div>
-
-      <Card><SectionTitle>Ограничения</SectionTitle><p className="text-sm mt-2">Тест разделён случайно, без учёта времени. Штат может отражать различия в сборе данных, а не причину тяжести. В предыдущем прогоне модель распознала лишь 18,5% S1 и 7,6% S4. Карта не показывает риск будущих аварий.</p></Card>
-      <SparkRunCard spark={report.meta.spark} />
-
-      <NarrativeCard
-        items={[
-          { title: "Данные", text: n.context },
-          { title: "Метрика", text: n.why_hero },
-          { title: "Почему не weighted и accuracy", text: nr.why_not_weighted },
-          { title: "Поправка на prior", text: nr.prior_correction },
-          { title: "Вывод", text: n.main_conclusion },
-          { title: "Разбиение", text: report.meta.split_note },
-        ]}
-        rules={n.rules}
-      />
-      <OriginalExtraGraphs task="accident_severity" heading="US Accidents" name={model.name}>
-        <ExtendedModelChoices active={model.name}/>
-        <OriginalMetrics
-          originalModel={model as unknown as Record<string, unknown>}
-          name={model.name}
-          values={{ ...m, weighted_macro_gap: gap }}
-        />
-      </OriginalExtraGraphs>
+  const state = useScenarioLab(), lab = state?.report;
+  const [selected, setSelected] = useState<string|null>(null);
+  const [classIndex, setClassIndex] = useState(3);
+  const runs=useMemo(()=>report?makeRuns(report,lab):[],[report,lab]);
+  const current=runs.find(r=>r.id===selected)??runs.find(r=>r.source==="lab.json"&&r.best)??runs.find(r=>r.best)??runs[0];
+  const select=(r:Run)=>{setSelected(r.id);state?.choose(r.lab?.name??null);setClassIndex(Math.max(0,r.classes.indexOf("S4")));};
+  if(error)return <div className="space-y-4"><ReportError message={error}/></div>;
+  if(!report)return <ReportSkeleton/>;
+  const rare=report.meta.rare_classes??[], classes=report.meta.classes;
+  const n=report.meta.narrative, nr=n as unknown as Record<string,string>;
+  if(!current)return <ReportError message="Нет сохранённых моделей"/>;
+  const idx=Math.min(classIndex,Math.max(0,current.classes.length-1));
+  const metricCols=[...COLUMNS.filter(c=>c.key!=="train_seconds"),...rare.map(c=>({key:`recall:${c}`,label:`Recall ${c}`,pct:true}))].filter(c=>finite(current.values[c.key]));
+  return <div className="space-y-6 min-w-0" data-export-model={current.name} data-export-lab-model={current.lab?.name} data-export-split="test" data-export-class={current.lab?idx:undefined}>
+    <HeroCard kicker={report.meta.title} title={current.name} badges={[...(current.best?[{text:current.source==="lab.json"?"best · val":"best · report",tone:"success" as const}]:[]),...(current.baseline?[{text:"Baseline",tone:"danger" as const}]:[])]} value={fmt(current.values.f1_macro)} valueLabel="Macro F1" subtitle={report.meta.subtitle}/>
+    <div className="flex flex-wrap gap-2">
+      <Badge>{report.meta.dataset}</Badge><Badge>{fmtCompact(report.meta.n_samples)} аварий</Badge><Badge tone="danger">Дисбаланс {fmtInt(report.meta.target_stats.imbalance_ratio)} : 1</Badge><Badge tone="info">{report.meta.n_features} признаков</Badge><Badge tone="warning">Редкие классы: {rare.join(", ")||"—"}</Badge><Badge tone="info">{current.source} · test</Badge>
     </div>
-  );
+    <FamilyPicker runs={runs} current={current} onSelect={select}/>
+    {state&&!lab&&<p className="text-xs text-slate-500">{state.error?<>Расширенные модели недоступны: {state.error}. <button type="button" className="text-primary-500 underline" onClick={state.reload}>Повторить</button></>:"Загрузка дополнительных моделей…"}</p>}
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">{metricCols.map(c=><MetricTile key={c.key} label={c.label} value={display(c,current.values[c.key])} tone={c.key==="f1_macro"?"text-emerald-500":undefined}/>)}</div>
+    <Comparison runs={runs} current={current} onSelect={select} rare={rare}/>
+    <AccidentMap meta={(report as AccidentsReport & { map_data?: MapData }).map_data} />
+    <ModelGraphs key={current.id} run={current} classIndex={idx} setClassIndex={setClassIndex}/>
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold">Диагностика обучения и данных</h2>
+      <EdaBlock eda={report.eda} classes={classes}/>
+      <TrainingDiagnostics lab={lab} run={current}/>
+    </section>
+    <Card><SectionTitle>Что мы решаем</SectionTitle><p className="text-sm mt-2">Аварии уже произошли. По штату, координатам, времени, погоде и дорожным объектам модель оценивает влияние аварии на движение (S1–S4). Она не предсказывает, где произойдёт авария, и не оценивает опасность дорог. S4 означает максимальное влияние на движение, а не тяжесть травм.</p></Card>
+    <Card><SectionTitle>Ограничения</SectionTitle><p className="text-sm mt-2">Тест исходного report.json разделён случайно, без учёта времени. Штат может отражать различия в сборе данных, а не причину тяжести. Accuracy и weighted F1 могут скрывать слабое распознавание редких классов. Карта не показывает риск будущих аварий.</p></Card>
+    <SparkRunCard spark={report.meta.spark}/>
+    <NarrativeCard items={[{title:"Данные",text:n.context},{title:"Метрика",text:n.why_hero},{title:"Почему не weighted и accuracy",text:nr.why_not_weighted},{title:"Поправка на prior",text:nr.prior_correction},{title:"Вывод исходного отчёта",text:n.main_conclusion},{title:"Разбиение исходного отчёта",text:report.meta.split_note}]} rules={n.rules}/>
+    {lab&&<p className="text-[11px] text-slate-500">lab.json · {lab.split_note}</p>}
+  </div>;
 }
