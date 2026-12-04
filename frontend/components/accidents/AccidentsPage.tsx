@@ -73,24 +73,24 @@ function metricValues(raw: Record<string, unknown>, seconds: unknown): Values {
     train_seconds: finite(seconds) ? seconds : undefined,
   };
 }
-// Do not merge metrics from independent experiments, even if the model names match.
+// A single row per candidate from the authoritative report. Use lab only for
+// detailed curves of the exact same run; never borrow values from a legacy run.
+function matchingLab(report: AccidentsReport, lab: Report | null | undefined): Report | null {
+  const id = (report.meta as typeof report.meta & { experiment_id?: string }).experiment_id;
+  if (!id || !lab || (lab as Report & { experiment_id?: string }).experiment_id !== id) return null;
+  if (lab.classes.join("|") !== report.meta.classes.join("|")) return null;
+  return lab;
+}
 function makeRuns(report: AccidentsReport, lab: Report | null | undefined): Run[] {
-  const original: Run[] = report.models.map(m => {
+  const detail = matchingLab(report, lab);
+  return report.models.map(m => {
     const classes = report.meta.classes;
     const perClass = classes.map(name => ({ name, precision: num(m.per_class?.[name]?.precision), recall: num(m.per_class?.[name]?.recall), f1: num(m.per_class?.[name]?.f1) }));
     const values = metricValues(m.metrics as unknown as Record<string, unknown>, (m as unknown as {train_seconds?: unknown}).train_seconds);
     perClass.forEach(c => { values[`recall:${c.name}`] = c.recall ?? undefined; });
-    return { id: `report:${m.name}`, name: m.name, source: "report.json", family: m.is_baseline ? "Baseline" : family(m.name), best: m.is_best, baseline: m.is_baseline, values, classes, matrix: m.confusion_matrix ?? [], perClass, importance: m.feature_importance ?? [] };
+    const sameRun = detail?.models.find(candidate => candidate.name === m.name);
+    return { id: `report:${m.name}`, name: m.name, source: "report.json", family: m.is_baseline ? "Baseline" : family(m.name), best: m.is_best, baseline: m.is_baseline, values, classes, matrix: m.confusion_matrix ?? [], perClass, importance: m.feature_importance ?? [], lab: sameRun };
   });
-  const extended: Run[] = (lab?.models ?? []).map(m => {
-    const classes = lab!.classes;
-    const perClass = classes.map((name, i) => ({ name, precision: num(m.test.per_class?.[i]?.precision), recall: num(m.test.per_class?.[i]?.recall), f1: num(m.test.per_class?.[i]?.f1) }));
-    const values = metricValues(m.test.metrics, m.train_seconds);
-    perClass.forEach(c => { values[`recall:${c.name}`] = c.recall ?? undefined; });
-    const group = family(m.name);
-    return { id: `lab:${m.name}`, name: m.name, source: "lab.json", family: group, best: m.name === lab?.best_model, baseline: group === "Baseline", values, classes, matrix: m.test.confusion_matrix ?? [], perClass, importance: m.feature_importance ?? [], lab: m };
-  });
-  return [...original, ...extended];
 }
 function FamilyPicker({ runs, current, onSelect, preferReport = false }: { runs: Run[]; current: Run; onSelect: (r: Run) => void; preferReport?: boolean }) {
   const available = FAMILIES.filter(f => runs.some(r=>r.family===f));
@@ -117,7 +117,7 @@ function AccidentModelButton({ run, active, onSelect, filterId }: { run: Run; ac
 function Comparison({ runs, current, onSelect, rare }: { runs: Run[]; current: Run; onSelect: (r: Run) => void; rare: string[] }) {
   const [sort, setSort] = useState("f1_macro");
   const filterId = `accidents-mc-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const columns: Column[] = [...COLUMNS.filter(c=>c.key!=="train_seconds"), ...rare.map(c=>({key:`recall:${c}`,label:`Recall ${c}`,pct:true})), COLUMNS[COLUMNS.length-1]].filter(c=>runs.some(r=>finite(r.values[c.key])));
+  const columns: Column[] = [...COLUMNS.filter(c=>c.key!=="train_seconds"), ...rare.map(c=>({key:`recall:${c}`,label:`Recall ${c}`,pct:true})), COLUMNS[COLUMNS.length-1]];
   const column = columns.find(c=>c.key===sort)??columns[0];
   const sorted = [...runs].sort((a,b)=>{
     if(a.baseline!==b.baseline)return a.baseline?1:-1;
@@ -134,7 +134,7 @@ function Comparison({ runs, current, onSelect, rare }: { runs: Run[]; current: R
       <filter id={`${filterId}-3`} x="-100%" y="-100%" width="300%" height="300%"><feColorMatrix values="1 0 0.2 0 0  0 1 0.2 0 0  0 0 1 0.2 0  0 0 0 2 0" /></filter>
     </svg>
     <CardTitle>Сравнение всех моделей</CardTitle>
-    <p className="text-[11px] text-slate-500">Сохранённые результаты test. ★ — лучшая модель по исходному отчёту (для lab.json — validation). Разные источники могут иметь разные выборки и параметры; одноимённые независимые эксперименты не объединяются. «—» — нет данных.</p>
+    <p className="text-[11px] text-slate-500">Единый эксперимент: ★ — выбор по validation, итоговые метрики по независимой тестовой выборке. ROC-AUC и AP macro — OvR по 1000 бинам. «—» — показатель ещё не рассчитан; обновите отчёт запуском ноутбука.</p>
     {column&&<select aria-label="Сортировка моделей" value={column.key} onChange={e=>setSort(e.target.value)} className="mc-sort rounded-lg border border-border px-3 py-2 text-xs max-w-full">{columns.map(c=><option key={c.key} value={c.key}>{c.label}</option>)}</select>}
     <div className="mc-table-wrap"><table className="mc-table w-full" role="table" aria-label="Сравнение всех моделей US Accidents">
       <colgroup><col className="mc-col-model"/>{columns.map(c=><col key={c.key} className={c.key==="train_seconds"?"mc-col-time":undefined}/>)}</colgroup>
@@ -149,7 +149,7 @@ function ConfusionCard({ cm, classes }: { cm: number[][]; classes: string[] }) {
   return (
     <Card>
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <SectionTitle>Где модель перепутала классы (тест)</SectionTitle>
+        <SectionTitle>Где модель перепутала классы</SectionTitle>
         <div className="flex gap-1 p-1 rounded-lg border border-border">
           {(["pct", "count"] as const).map((m) => (
             <button
@@ -306,7 +306,7 @@ function SeverityCharts({ run }: { run: Run }) {
   const percent = (v: number) => finite(v) ? `${v.toFixed(2)}%` : "—";
   return <div className={GRID}>
     <Card>
-      <SectionTitle>Фактические и прогнозируемые классы · test</SectionTitle>
+      <SectionTitle>Фактические и прогнозируемые классы</SectionTitle>
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={data.distribution}>
           <XAxis dataKey="name" tick={{fontSize:12}}/><YAxis domain={[0,100]} unit="%" tick={{fontSize:11}} width={44}/>
@@ -318,7 +318,7 @@ function SeverityCharts({ run }: { run: Run }) {
       <p className="text-[11px] text-slate-500 mt-2">Доля каждого класса среди всех объектов test. Видно, какие классы модель предсказывает чаще или реже, чем они встречаются.</p>
     </Card>
     <Card>
-      <SectionTitle>Занижение / завышение класса · test</SectionTitle>
+      <SectionTitle>Занижение / завышение класса</SectionTitle>
       <ResponsiveContainer width="100%" height={300}>
         <BarChart data={data.direction}>
           <XAxis dataKey="name" tick={{fontSize:12}}/><YAxis domain={[0,100]} unit="%" tick={{fontSize:11}} width={44}/>
@@ -356,10 +356,12 @@ function ModelGraphs({ run, classIndex, setClassIndex }: { run: Run; classIndex:
     {!hasRecall&&!hasMatrix&&!ev?.probability?.length&&<p className="text-xs text-slate-500">Для выбранного эксперимента нет сохранённых графиков.</p>}
   </section>;
 }
-function TrainingDiagnostics({ lab, run }: { lab?: Report | null; run: Run }) {
+function TrainingDiagnostics({ lab, run, runs }: { lab?: Report | null; run: Run; runs: Run[] }) {
   const cv=(lab?.models??[]).filter(m=>m.cv_scores?.length&&m.cv_scores.every(finite));
   const d=lab?.diagnostics, ev=run.lab?.test;
+  const gap = runs.filter(r=>finite(r.values.f1_macro)&&finite(r.values.f1_weighted)).map(r=>({name:r.name, "Weighted F1 − Macro F1":r.values.f1_weighted!-r.values.f1_macro!}));
   return <div className={GRID}>
+    {!!gap.length&&<Bars name="Разрыв Weighted F1 и Macro F1 по моделям" data={gap} keys={["Weighted F1 − Macro F1"]}/>}
     {!!cv.length&&<Bars name="CV train · min / mean / max · lab.json" data={cv.map(m=>({name:m.name,min:Math.min(...m.cv_scores!),mean:m.cv_scores!.reduce((a,b)=>a+b,0)/m.cv_scores!.length,max:Math.max(...m.cv_scores!)}))} keys={["min","mean","max"]}/>}
     {!!d?.learning_curve?.length&&<Lines name="Learning Curve · lab.json" data={d.learning_curve} x="x" keys={["train","validation"]}/>}
     {!!d?.validation_curve?.length&&<Lines name="Validation Curve · lab.json" data={d.validation_curve} x="x" keys={["train","validation"]}/>}
@@ -370,12 +372,13 @@ function TrainingDiagnostics({ lab, run }: { lab?: Report | null; run: Run }) {
 }
 export default function AccidentsPage() {
   const { report, error } = useReport<AccidentsReport>(REPORT_SLUGS.accidents);
-  const state = useScenarioLab(), lab = state?.report;
+  const state = useScenarioLab(), rawLab = state?.report;
+  const lab = report ? matchingLab(report, rawLab) : null;
   const [selected, setSelected] = useState<string|null>(null);
   const [classIndex, setClassIndex] = useState(3);
   const runs=useMemo(()=>report?makeRuns(report,lab):[],[report,lab]);
   const newSplit = report?.meta.split_note?.includes("80/10/10") ?? false;
-  const preferredBest = runs.find(r=>r.source===(newSplit?"report.json":"lab.json")&&r.best);
+  const preferredBest = runs.find(r=>r.best);
   const current=runs.find(r=>r.id===selected)??preferredBest??runs.find(r=>r.best)??runs[0];
   const select=(r:Run)=>{setSelected(r.id);state?.choose(r.lab?.name??null);setClassIndex(Math.max(0,r.classes.indexOf("S4")));};
   if(error)return <div className="space-y-4"><ReportError message={error}/></div>;
@@ -391,8 +394,8 @@ export default function AccidentsPage() {
       <Badge>{report.meta.dataset}</Badge><Badge>{fmtCompact(report.meta.n_samples)} аварий</Badge><Badge tone="danger">Дисбаланс {fmtInt(report.meta.target_stats.imbalance_ratio)} : 1</Badge><Badge tone="info">{report.meta.n_features} признаков</Badge><Badge tone="warning">Редкие классы: {rare.join(", ")||"—"}</Badge><Badge tone="info">{current.source} · test{newSplit && current.source==="report.json" ? " · 80/10/10" : newSplit ? " · отдельный запуск" : ""}</Badge>
     </div>
     <FamilyPicker runs={runs} current={current} onSelect={select} preferReport={newSplit}/>
-    {newSplit&&lab&&<p className="text-[11px] text-slate-500">report.json — новый эксперимент 80/10/10, выбор модели по validation. lab.json — отдельный эксперимент; его результаты не переобучаются данным ноутбуком.</p>}
-    {state&&!lab&&<p className="text-xs text-slate-500">{state.error?<>Расширенные модели недоступны: {state.error}. <button type="button" className="text-primary-500 underline" onClick={state.reload}>Повторить</button></>:"Загрузка дополнительных моделей…"}</p>}
+    {rawLab&&!lab&&<p className="text-[11px] text-slate-500">Старый lab.json не соответствует report.json. Для полного набора моделей и графиков выполните обновлённый ноутбук.</p>}
+    {state&&!rawLab&&<p className="text-xs text-slate-500">{state.error?<>Дополнительные графики недоступны: {state.error}. <button type="button" className="text-primary-500 underline" onClick={state.reload}>Повторить</button></>:"Загрузка графиков…"}</p>}
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">{metricCols.map(c=><MetricTile key={c.key} label={c.label} value={display(c,current.values[c.key])} tone={c.key==="f1_macro"?"text-emerald-500":undefined}/>)}</div>
     <Comparison runs={runs} current={current} onSelect={select} rare={rare}/>
     <AccidentMap meta={(report as AccidentsReport & { map_data?: MapData }).map_data} />
@@ -400,7 +403,7 @@ export default function AccidentsPage() {
     <section className="space-y-3">
       <h2 className="text-sm font-semibold">Диагностика обучения и данных</h2>
       <EdaBlock eda={report.eda} classes={classes}/>
-      <TrainingDiagnostics lab={lab} run={current}/>
+      <TrainingDiagnostics lab={lab} run={current} runs={runs}/>
     </section>
     <SparkRunCard spark={report.meta.spark}/>
     <NarrativeCard items={[{title:"Данные",text:n.context},{title:"Метрика",text:n.why_hero},{title:"Почему не weighted и accuracy",text:nr.why_not_weighted},{title:"Поправка на prior",text:nr.prior_correction},{title:"Вывод исходного отчёта",text:n.main_conclusion},{title:"Разбиение исходного отчёта",text:report.meta.split_note}]} rules={n.rules}/>
