@@ -92,9 +92,9 @@ function makeRuns(report: AccidentsReport, lab: Report | null | undefined): Run[
   });
   return [...original, ...extended];
 }
-function FamilyPicker({ runs, current, onSelect }: { runs: Run[]; current: Run; onSelect: (r: Run) => void }) {
+function FamilyPicker({ runs, current, onSelect, preferReport = false }: { runs: Run[]; current: Run; onSelect: (r: Run) => void; preferReport?: boolean }) {
   const available = FAMILIES.filter(f => runs.some(r=>r.family===f));
-  const best = runs.find(r=>r.source==="lab.json"&&r.best)??runs.find(r=>r.best);
+  const best = (preferReport ? runs.find(r=>r.source==="report.json"&&r.best) : runs.find(r=>r.source==="lab.json"&&r.best))??runs.find(r=>r.best);
   return <div className="space-y-3">
     <div className="flex flex-wrap gap-3 items-center">
       <div role="group" aria-label="Семейство моделей US Accidents" className="flex flex-wrap flex-1 gap-1 rounded-xl border border-border p-1 min-w-0">
@@ -323,7 +323,9 @@ export default function AccidentsPage() {
   const [selected, setSelected] = useState<string|null>(null);
   const [classIndex, setClassIndex] = useState(3);
   const runs=useMemo(()=>report?makeRuns(report,lab):[],[report,lab]);
-  const current=runs.find(r=>r.id===selected)??runs.find(r=>r.source==="lab.json"&&r.best)??runs.find(r=>r.best)??runs[0];
+  const newSplit = report?.meta.split_note?.includes("80/10/10") ?? false;
+  const preferredBest = runs.find(r=>r.source===(newSplit?"report.json":"lab.json")&&r.best);
+  const current=runs.find(r=>r.id===selected)??preferredBest??runs.find(r=>r.best)??runs[0];
   const select=(r:Run)=>{setSelected(r.id);state?.choose(r.lab?.name??null);setClassIndex(Math.max(0,r.classes.indexOf("S4")));};
   if(error)return <div className="space-y-4"><ReportError message={error}/></div>;
   if(!report)return <ReportSkeleton/>;
@@ -333,11 +335,12 @@ export default function AccidentsPage() {
   const idx=Math.min(classIndex,Math.max(0,current.classes.length-1));
   const metricCols=[...COLUMNS.filter(c=>c.key!=="train_seconds"),...rare.map(c=>({key:`recall:${c}`,label:`Recall ${c}`,pct:true}))].filter(c=>finite(current.values[c.key]));
   return <div className="space-y-6 min-w-0" data-export-model={current.name} data-export-lab-model={current.lab?.name} data-export-split="test" data-export-class={current.lab?idx:undefined}>
-    <HeroCard kicker={report.meta.title} title={current.name} badges={[...(current.best?[{text:current.source==="lab.json"?"best · val":"best · report",tone:"success" as const}]:[]),...(current.baseline?[{text:"Baseline",tone:"danger" as const}]:[])]} value={fmt(current.values.f1_macro)} valueLabel="Macro F1" subtitle={report.meta.subtitle}/>
+    <HeroCard kicker={report.meta.title} title={current.name} badges={[...(current.best?[{text:current.source==="lab.json"||newSplit?"best · val":"best · report",tone:"success" as const}]:[]),...(current.baseline?[{text:"Baseline",tone:"danger" as const}]:[])]} value={fmt(current.values.f1_macro)} valueLabel="Macro F1" subtitle={report.meta.subtitle}/>
     <div className="flex flex-wrap gap-2">
-      <Badge>{report.meta.dataset}</Badge><Badge>{fmtCompact(report.meta.n_samples)} аварий</Badge><Badge tone="danger">Дисбаланс {fmtInt(report.meta.target_stats.imbalance_ratio)} : 1</Badge><Badge tone="info">{report.meta.n_features} признаков</Badge><Badge tone="warning">Редкие классы: {rare.join(", ")||"—"}</Badge><Badge tone="info">{current.source} · test</Badge>
+      <Badge>{report.meta.dataset}</Badge><Badge>{fmtCompact(report.meta.n_samples)} аварий</Badge><Badge tone="danger">Дисбаланс {fmtInt(report.meta.target_stats.imbalance_ratio)} : 1</Badge><Badge tone="info">{report.meta.n_features} признаков</Badge><Badge tone="warning">Редкие классы: {rare.join(", ")||"—"}</Badge><Badge tone="info">{current.source} · test{newSplit && current.source==="report.json" ? " · 80/10/10" : newSplit ? " · отдельный запуск" : ""}</Badge>
     </div>
-    <FamilyPicker runs={runs} current={current} onSelect={select}/>
+    <FamilyPicker runs={runs} current={current} onSelect={select} preferReport={newSplit}/>
+    {newSplit&&lab&&<p className="text-[11px] text-slate-500">report.json — новый эксперимент 80/10/10, выбор модели по validation. lab.json — отдельный эксперимент; его результаты не переобучаются данным ноутбуком.</p>}
     {state&&!lab&&<p className="text-xs text-slate-500">{state.error?<>Расширенные модели недоступны: {state.error}. <button type="button" className="text-primary-500 underline" onClick={state.reload}>Повторить</button></>:"Загрузка дополнительных моделей…"}</p>}
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">{metricCols.map(c=><MetricTile key={c.key} label={c.label} value={display(c,current.values[c.key])} tone={c.key==="f1_macro"?"text-emerald-500":undefined}/>)}</div>
     <Comparison runs={runs} current={current} onSelect={select} rare={rare}/>
