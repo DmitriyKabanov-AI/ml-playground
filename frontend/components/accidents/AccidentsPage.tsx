@@ -281,6 +281,56 @@ function EdaBlock({ eda, classes }: { eda: AccidentsReport["eda"]; classes: stri
   );
 }
 
+// Derived from the selected model's test confusion matrix (rows = actual, columns = predicted).
+function severityChartData(cm: number[][], classes: string[]) {
+  const size = classes.length;
+  if (size !== 4 || new Set(classes).size !== size || !classes.every(c => /^S[1-4]$/.test(c)) ||
+      cm.length !== size || !cm.every(row => Array.isArray(row) && row.length === size && row.every(v => finite(v) && v >= 0))) return null;
+  const supports = cm.map(row => row.reduce((sum, v) => sum + v, 0));
+  const total = supports.reduce((sum, v) => sum + v, 0);
+  if (!finite(total) || total <= 0) return null;
+  const pct = (n: number, denominator: number) => denominator > 0 ? 100 * n / denominator : null;
+  const ordered = classes.map((name, i) => ({ name, i, severity: Number(name.slice(1)) })).sort((a,b) => a.severity - b.severity);
+  const distribution = ordered.map(({name,i}) => ({ name,
+    actual: pct(supports[i], total), predicted: pct(cm.reduce((sum,row) => sum + row[i], 0), total),
+  }));
+  const direction = ordered.map(({name,i,severity}) => ({ name,
+    under: pct(cm[i].reduce((sum,v,j) => sum + (Number(classes[j].slice(1)) < severity ? v : 0), 0), supports[i]),
+    over: pct(cm[i].reduce((sum,v,j) => sum + (Number(classes[j].slice(1)) > severity ? v : 0), 0), supports[i]),
+  }));
+  return { distribution, direction };
+}
+function SeverityCharts({ run }: { run: Run }) {
+  const data = severityChartData(run.matrix, run.classes);
+  if (!data) return null;
+  const percent = (v: number) => finite(v) ? `${v.toFixed(2)}%` : "—";
+  return <div className={GRID}>
+    <Card>
+      <SectionTitle>Фактические и прогнозируемые классы · test</SectionTitle>
+      <ResponsiveContainer width="100%" height={300}>
+        <BarChart data={data.distribution}>
+          <XAxis dataKey="name" tick={{fontSize:12}}/><YAxis domain={[0,100]} unit="%" tick={{fontSize:11}} width={44}/>
+          <Tooltip formatter={percent}/><Legend wrapperStyle={{fontSize:11}}/>
+          <Bar dataKey="actual" name="Факт" fill="#6366f1" radius={[6,6,0,0]}/>
+          <Bar dataKey="predicted" name="Прогноз" fill="#0ea5e9" radius={[6,6,0,0]}/>
+        </BarChart>
+      </ResponsiveContainer>
+      <p className="text-[11px] text-slate-500 mt-2">Доля каждого класса среди всех объектов test. Видно, какие классы модель предсказывает чаще или реже, чем они встречаются.</p>
+    </Card>
+    <Card>
+      <SectionTitle>Занижение / завышение класса · test</SectionTitle>
+      <ResponsiveContainer width="100%" height={300}>
+        <BarChart data={data.direction}>
+          <XAxis dataKey="name" tick={{fontSize:12}}/><YAxis domain={[0,100]} unit="%" tick={{fontSize:11}} width={44}/>
+          <Tooltip formatter={percent}/><Legend wrapperStyle={{fontSize:11}}/>
+          <Bar dataKey="under" name="Занижение" fill="#f43f5e" radius={[6,6,0,0]}/>
+          <Bar dataKey="over" name="Завышение" fill="#f59e0b" radius={[6,6,0,0]}/>
+        </BarChart>
+      </ResponsiveContainer>
+      <p className="text-[11px] text-slate-500 mt-2">Доли ошибок внутри фактического класса: прогноз ниже или выше S1–S4. Если объектов класса нет, значение не определено.</p>
+    </Card>
+  </div>;
+}
 function ModelGraphs({ run, classIndex, setClassIndex }: { run: Run; classIndex: number; setClassIndex: (i:number)=>void }) {
   const ev = run.lab?.test, curve = ev?.probability?.[classIndex];
   const thresholds = [...(curve?.thresholds??[])].sort((a,b)=>(a.threshold??0)-(b.threshold??0));
@@ -293,6 +343,7 @@ function ModelGraphs({ run, classIndex, setClassIndex }: { run: Run; classIndex:
       {hasRecall&&<Card><SectionTitle>Распознано по классам · Recall</SectionTitle><ResponsiveContainer width="100%" height={300}><BarChart data={run.perClass.map(c=>({name:c.name,recall:c.recall==null?null:100*c.recall}))}><XAxis dataKey="name" tick={{fontSize:12}}/><YAxis domain={[0,100]} tick={{fontSize:11}} unit="%" width={42}/><Tooltip formatter={(v:number)=>finite(v)?`${v.toFixed(2)}%`:"—"}/><Bar dataKey="recall" radius={[6,6,0,0]}>{run.perClass.map(c=><Cell key={c.name} fill={colorOf(c.name)}/>)}</Bar></BarChart></ResponsiveContainer></Card>}
       {hasMatrix&&<ConfusionCard cm={run.matrix} classes={run.classes}/>}
     </div>}
+    <SeverityCharts run={run}/>
     {!!ev?.probability?.length&&<>
       <div className="flex flex-wrap items-center gap-3"><label htmlFor="accidents-ovr" className="text-xs font-medium">Класс для графиков OvR</label><select id="accidents-ovr" className={SELECT} value={classIndex} onChange={e=>setClassIndex(Number(e.target.value))}>{run.classes.map((c,i)=><option key={i} value={i} className="bg-bg text-slate-900 dark:text-slate-100">{c}</option>)}</select></div>
       {curve&&<div className={GRID}>
@@ -351,8 +402,6 @@ export default function AccidentsPage() {
       <EdaBlock eda={report.eda} classes={classes}/>
       <TrainingDiagnostics lab={lab} run={current}/>
     </section>
-    <Card><SectionTitle>Что мы решаем</SectionTitle><p className="text-sm mt-2">Аварии уже произошли. По штату, координатам, времени, погоде и дорожным объектам модель оценивает влияние аварии на движение (S1–S4). Она не предсказывает, где произойдёт авария, и не оценивает опасность дорог. S4 означает максимальное влияние на движение, а не тяжесть травм.</p></Card>
-    <Card><SectionTitle>Ограничения</SectionTitle><p className="text-sm mt-2">Тест исходного report.json разделён случайно, без учёта времени. Штат может отражать различия в сборе данных, а не причину тяжести. Accuracy и weighted F1 могут скрывать слабое распознавание редких классов. Карта не показывает риск будущих аварий.</p></Card>
     <SparkRunCard spark={report.meta.spark}/>
     <NarrativeCard items={[{title:"Данные",text:n.context},{title:"Метрика",text:n.why_hero},{title:"Почему не weighted и accuracy",text:nr.why_not_weighted},{title:"Поправка на prior",text:nr.prior_correction},{title:"Вывод исходного отчёта",text:n.main_conclusion},{title:"Разбиение исходного отчёта",text:report.meta.split_note}]} rules={n.rules}/>
     {lab&&<p className="text-[11px] text-slate-500">lab.json · {lab.split_note}</p>}
