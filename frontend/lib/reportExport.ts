@@ -167,13 +167,13 @@ async function modelViews(data: unknown, task: string) {
   }
   if (["arxiv_multilabel","yelp_reviews","amazon_hierarchical","higgs_fuzzy"].includes(task) && data.models.every(m=>obj(m)&&obj(m.test)&&obj(m.validation))) {
     return data.models.map((m,i)=>({index:i,name:m.name,displayed:true,compact_bytes:bytes(m),
-      frontend_sections:["Семейства и выбор модели","Основные метрики тестовой выборки","Сравнение всех моделей","Графики по выбранному классу","Диагностика обучения и данных"],
+      frontend_sections:["Семейства и выбор модели","Основные метрики тестовой выборки","Сравнение всех моделей","Специализированный интерактивный дашборд","Графики по выбранному классу","Диагностика обучения и данных"],
       splits:["test","validation"].map(split=>{const ev=m[split];return {split,
         metric_fields:obj(ev.metrics)?Object.keys(ev.metrics):[],
         confusion_matrix:!!(ev.confusion_matrix?.length||ev.label_confusions?.length),
         probability_classes:Array.isArray(ev.probability)?ev.probability.map((c:Obj,j:number)=>({class_index:j,curves:!!(Array.isArray(c?.curves)&&c.curves.length),thresholds:!!(Array.isArray(c?.thresholds)&&c.thresholds.length),histogram:!!(Array.isArray(c?.histogram)&&c.histogram.length)})):[],
         calibration:!!ev.calibration?.length};}),
-      note:"Основные карточки и таблица используют test; выборка графиков переключается отдельно. Не все сохранённые поля отображаются. Детальная проверка неиспользуемых полей выполнена только для Network."}));
+      note:"Основные карточки, таблица и графики используют test; validation используется в диагностике. Fuzzy-симулятор использует сохранённые train-правила. Не все сохранённые поля отображаются. Детальная проверка неиспользуемых полей выполнена только для Network."}));
   }
   return data.models.map((m,i)=>({index:i,name:obj(m)?m.name??null:null,compact_bytes:bytes(m),displayed:null,note:"Для этой задачи детальная привязка полей к элементам не проверена; исходные данные сохранены и текущий экран записан отдельно."}));
 }
