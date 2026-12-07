@@ -1,10 +1,10 @@
 "use client";
 import { createContext, useContext, type ReactNode } from "react";
-import { Card, CardTitle } from "@/components/ui/Card";
+import { SparkRunCard, type SparkRunData } from "./original/reportUi";
 import type { Model, Report } from "./labTypes";
 
-type SparkMeta = { mode?:string; spark_version?:string; master?:string; app_id?:string; cores?:number; executor_cores?:number; executor_memory?:string; driver_memory?:string; default_parallelism?:number; shuffle_partitions?:number; data_fraction?:number; shared_dir?:string };
-type TimedReport=Report&{spark_info?:SparkMeta;stage_timings?:Record<string,number>;timings?:Record<string,number>;evaluation_timings?:Record<string,{validation?:number;test?:number}>;scientific_explorer?:{timings?:{fit:number;project:number;export:number}}};
+type SparkMeta = { n_rows_raw?:number; n_rows_used?:number; ui?:SparkRunData["ui"]; mode?:string; spark_version?:string; master?:string; app_id?:string; cores?:number; executor_cores?:number; executor_memory?:string; driver_memory?:string; default_parallelism?:number; shuffle_partitions?:number; data_fraction?:number; shared_dir?:string };
+type TimedReport=Report&{n_rows_raw?:number;n_rows_used?:number;data_fraction?:number;spark_info?:SparkMeta;stage_timings?:Record<string,number>;timings?:Record<string,number>;evaluation_timings?:Record<string,{validation?:number;test?:number}>;scientific_explorer?:{timings?:{fit:number;project:number;export:number}}};
 type Kind="test"|"split"|"eda"|"fuzzy"|"membership"|"train"|"inference"|"comparison"|"projection"|"summary"|"diagnostics";
 const Context=createContext<{report:TimedReport;model:Model}|null>(null);
 const valid=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
@@ -45,12 +45,45 @@ export function StageBadge({kind="test"}:{kind?:Kind}){
  const value=measured(report,model,kind);
  return <div className="mt-2 inline-flex max-w-full items-center gap-1.5 rounded-md border border-border px-2 py-1 text-[10px] text-slate-500" title={value?"Фактическое wall-clock время этапа ноутбука, включая связанные Spark-действия; не время построения отдельного графика":"В сохранённом отчёте нет отдельного измерения этого этапа"}><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${value?"bg-emerald-500":"bg-slate-400"}`}/><span className="break-words">{mode} · {value?`${value.name}: ${formatStageTime(value.time)}`:"время этапа не записано"}</span></div>;
 }
-export function SparkTimingCard({report,model}:{report:Report;model:Model}){
- const r=report as TimedReport,s=r.spark_info,rows=Object.entries(phases(r)).filter(([,v])=>valid(v));
- const selected=r.evaluation_timings?.[model.name];
- const vals:[string,unknown][]=[["Версия",s?.spark_version],["Режим",s?.mode],["Ядра",s?.executor_cores??s?.cores],["Executor memory",s?.executor_memory],["Driver memory",s?.driver_memory],["Parallelism",s?.default_parallelism],["Shuffle partitions",s?.shuffle_partitions],["Доля корпуса",valid(s?.data_fraction)?`${(s!.data_fraction!*100).toFixed(1)}%`:undefined]];
- const modelRows=r.models.flatMap(m=>{const e=r.evaluation_timings?.[m.name];return [{name:m.name,train:m.train_seconds,validation:e?.validation,test:e?.test,inference:m.inference_seconds}];});
- const max=Math.max(1,...rows.map(([,v])=>v));
- return <Card><div className="flex flex-wrap gap-2 items-center"><CardTitle>Spark · как это считалось</CardTitle>{s?.mode&&<span className="rounded-md px-2 py-1 text-[10px] font-semibold bg-indigo-500/10 text-indigo-500">{s.mode}</span>}</div><div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">{vals.map(([name,value])=><div key={name} className="rounded-lg bg-slate-500/5 px-3 py-2"><p className="text-[10px] uppercase tracking-wide text-slate-500">{name}</p><p className="text-sm font-bold mt-0.5 font-mono break-words">{value==null?"—":String(value)}</p></div>)}</div>{rows.length>0?<div className="space-y-2 mt-5">{rows.map(([name,sec])=><div key={name} className="grid grid-cols-[minmax(0,1.3fr)_minmax(30px,1fr)_auto] items-center gap-3 text-xs"><span className="text-slate-500 break-words">{name}</span><div className="h-2 rounded-full bg-slate-500/10 overflow-hidden"><div className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500" style={{width:`${Math.max(1,sec/max*100)}%`}}/></div><span className="text-right font-mono">{formatStageTime(sec)}</span></div>)}</div>:<p className="mt-4 text-xs text-slate-500">Старый отчёт не содержит подробного времени этапов. Выполните обновлённый notebook.</p>}
- <div className="overflow-x-auto mt-5"><table className="text-xs w-full"><thead><tr className="text-slate-500 text-right"><th className="text-left py-2">Модель</th><th className="px-2">Train</th><th className="px-2">Validation</th><th className="px-2">Test</th><th className="px-2">Inference test</th></tr></thead><tbody>{modelRows.map(m=><tr key={m.name} className={`border-t border-border ${m.name===model.name?"bg-indigo-500/5":""}`}><td className="py-2 break-words">{m.name}</td>{[m.train,m.validation,m.test,m.inference].map((v,i)=><td key={i} className="px-2 py-2 font-mono text-right whitespace-nowrap">{formatStageTime(v)}</td>)}</tr>)}</tbody></table></div><p className="text-[11px] text-slate-500 mt-3">Времена — фактически измеренные этапы ноутбука. Test включает инференс, поэтому эти столбцы не суммируются. Подготовка данных и запись артефактов могут включать операции driver и дисковый I/O. {valid(selected?.test)?`Выбранная модель: ${formatStageTime(selected.test)} на оценку test.`:""}</p>{s?.app_id&&<p className="text-[11px] text-slate-500 mt-2 break-all">Application: {s.app_id} · Master: {s.master??"—"} · History Server :18080</p>}</Card>;
+// Adapt lab.json to the same SparkRunCard used by Flight Delays, Intrusion and Accidents.
+// A multi-label split_count is a count of labels, not of articles.
+export function sparkRunData(report: Report): { spark: SparkRunData; rowLabels: { raw: string; used: string }; note: string } {
+ const r=report as TimedReport,s=r.spark_info;
+ const stageEntries=Object.entries(r.stage_timings??{}).filter(([,v])=>valid(v));
+ const legacyEntries=Object.entries(r.timings??{}).filter(([,v])=>valid(v));
+ const timings:Record<string,number>=Object.fromEntries(stageEntries.length?stageEntries:legacyEntries);
+ // Legacy model timers may already include both training and scoring. Do not sum them twice.
+ if(stageEntries.length||!legacyEntries.length){
+  for(const m of r.models){
+   const trainingKey=`Обучение · ${m.name}`;
+   const fuzzy=/fuzzy|неч[её]тк/i.test(m.name);
+   // HIGGS measures both aggregate training stages and estimator training separately.
+   const covered=r.task==="higgs_fuzzy"&&(fuzzy?valid(timings["Правила fuzzy"]):valid(timings["Обучение LR и RF"]));
+   if(!covered&&!valid(timings[trainingKey])&&valid(m.train_seconds))timings[trainingKey]=m.train_seconds;
+   const e=r.evaluation_timings?.[m.name];
+   if(valid(e?.validation))timings[`Оценка validation · ${m.name}`]=e.validation;
+   if(valid(e?.test))timings[`Оценка test · ${m.name}`]=e.test;
+   // Inference time is part of test evaluation and is not added again.
+  }
+ }
+ const explicitUsed=s?.n_rows_used??r.n_rows_used;
+ const sizes=["train","validation","test"].map(split=>{
+  const n=r.split_sizes?.[split];
+  if(valid(n))return n;
+  const counts=r.split_counts?.[split];
+  return r.kind!=="multilabel"&&counts?.length&&counts.every(valid)?counts.reduce((sum,v)=>sum+v,0):undefined;
+ });
+ const used=valid(explicitUsed)?explicitUsed:sizes.every(valid)?sizes.reduce<number>((sum,n)=>sum+(n??0),0):undefined;
+ const raw=s?.n_rows_raw??r.n_rows_raw;
+ return {
+  spark:{mode:s?.mode,spark_version:s?.spark_version,n_rows_raw:valid(raw)?raw:undefined,n_rows_used:used,
+   cores:s?.cores??s?.executor_cores,executor_memory:s?.executor_memory,default_parallelism:s?.default_parallelism,
+   shuffle_partitions:s?.shuffle_partitions,data_fraction:s?.data_fraction??r.data_fraction,shared_dir:s?.shared_dir,ui:s?.ui,timings},
+  rowLabels:{raw:r.task==="higgs_fuzzy"?"Строк в CSV":"Строк в источнике",used:valid(explicitUsed)?"После очистки":"В выборках"},
+  note:"Время измеренных этапов ноутбука (Spark, driver, I/O); инференс входит в оценку test. «—» — данные не записаны в отчёте.",
+ };
+}
+
+export function SparkTimingCard({report}:{report:Report;model:Model}){
+ return <SparkRunCard {...sparkRunData(report)}/>;
 }

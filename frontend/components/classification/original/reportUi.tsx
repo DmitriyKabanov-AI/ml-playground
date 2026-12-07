@@ -158,39 +158,50 @@ function Stat({ label, value }: { label: string; value: string }) {
   );
 }
 
-export function SparkRunCard({ spark }: { spark: SparkBlock }) {
-  const timings = Object.entries(spark.timings ?? {})
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 9);
-  const maxT = timings.length ? timings[0][1] : 1;
-  const total = Object.values(spark.timings ?? {}).reduce((s, v) => s + v, 0);
+// Shared by all Spark classification pages. Older lab reports can omit fields.
+export type SparkRunData = Partial<Omit<SparkBlock, "mode">> & { mode?: string };
+const sparkNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+
+export function SparkRunCard({ spark, rowLabels, note }: {
+  spark: SparkRunData;
+  rowLabels?: { raw: string; used: string };
+  note?: string;
+}) {
+  const allTimings = Object.entries(spark.timings ?? {}).filter(([, sec]) => sparkNumber(sec));
+  const timings = allTimings.sort((a, b) => b[1] - a[1]).slice(0, 9);
+  const maxT = Math.max(1e-12, timings[0]?.[1] ?? 1);
+  const total = allTimings.reduce((sum, [, sec]) => sum + sec, 0);
   const isLocal = spark.mode === "local";
+  const isCluster = spark.mode === "cluster";
+  const fraction = sparkNumber(spark.data_fraction) && spark.data_fraction <= 1
+    ? `${(spark.data_fraction * 100).toFixed(0)}%` : "—";
   return (
     <Card>
       <div className="flex items-center gap-3 flex-wrap">
         <SectionTitle>Spark · как это считалось</SectionTitle>
-        <Badge tone={isLocal ? "warning" : "success"}>{isLocal ? "local" : "cluster"}</Badge>
-        <span className="text-xs text-slate-500 font-mono">Spark {spark.spark_version}</span>
+        <Badge tone={isLocal ? "warning" : isCluster ? "success" : "default"}>{spark.mode || "—"}</Badge>
+        <span className="text-xs text-slate-500 font-mono">Spark {spark.spark_version ?? "—"}</span>
       </div>
 
       {isLocal && (
         <p className="text-xs text-amber-500 mt-3">
-          Ноутбук работал без кластера и взял {(spark.data_fraction * 100).toFixed(0)}% данных. Запустите
+          Ноутбук работал без кластера{fraction !== "—" ? ` и взял ${fraction} данных` : ""}. Запустите
           профиль <code>spark</code> (spark-master + spark-worker) для полного объёма.
         </p>
       )}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4">
-        <Stat label="Строк в CSV" value={fmtCompact(spark.n_rows_raw)} />
-        <Stat label="После очистки" value={fmtCompact(spark.n_rows_used)} />
-        <Stat label="Ядра" value={String(spark.cores)} />
-        <Stat label="Память executor" value={spark.executor_memory} />
-        <Stat label="Parallelism" value={String(spark.default_parallelism)} />
-        <Stat label="Shuffle partitions" value={String(spark.shuffle_partitions)} />
-        <Stat label="Доля данных" value={`${(spark.data_fraction * 100).toFixed(0)}%`} />
-        <Stat label="Время этапов" value={fmtSeconds(total)} />
+        <Stat label={rowLabels?.raw ?? "Строк в CSV"} value={sparkNumber(spark.n_rows_raw) ? fmtCompact(spark.n_rows_raw) : "—"} />
+        <Stat label={rowLabels?.used ?? "После очистки"} value={sparkNumber(spark.n_rows_used) ? fmtCompact(spark.n_rows_used) : "—"} />
+        <Stat label="Ядра" value={String(spark.cores ?? "—")} />
+        <Stat label="Память executor" value={spark.executor_memory ?? "—"} />
+        <Stat label="Parallelism" value={String(spark.default_parallelism ?? "—")} />
+        <Stat label="Shuffle partitions" value={String(spark.shuffle_partitions ?? "—")} />
+        <Stat label="Доля данных" value={fraction} />
+        <Stat label="Время этапов" value={allTimings.length ? fmtSeconds(total) : "—"} />
       </div>
 
+      {timings.length === 0 && <p className="text-xs text-slate-500 mt-4">В сохранённом отчёте нет измерений этапов.</p>}
       <div className="mt-5 space-y-1.5">
         {timings.map(([name, sec]) => {
           const displayName = name.replace(
@@ -204,7 +215,7 @@ export function SparkRunCard({ spark }: { spark: SparkBlock }) {
               <div className="flex-1 h-2 rounded-full bg-slate-500/10 overflow-hidden">
                 <div
                   className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500"
-                  style={{ width: `${Math.max(2, (sec / maxT) * 100)}%` }}
+                  style={{ width: `${sec === 0 ? 0 : Math.max(2, (sec / maxT) * 100)}%` }}
                 />
               </div>
               <span className="w-16 text-right font-mono text-slate-500">{fmtSeconds(sec)}</span>
@@ -215,7 +226,7 @@ export function SparkRunCard({ spark }: { spark: SparkBlock }) {
 
       <p className="text-[11px] text-slate-500 mt-4">
         Master UI {spark.ui?.master ?? ":8085"} · History Server {spark.ui?.history ?? ":18080"} · общий каталог{" "}
-        <code>{spark.shared_dir}</code> · на драйвер возвращаются только агрегаты
+        <code className="break-all">{spark.shared_dir ?? "—"}</code> · {note ?? "на драйвер возвращаются только агрегаты"}
       </p>
     </Card>
   );
