@@ -1,5 +1,6 @@
 "use client";
 import { useId, useState } from "react";
+import { ProductTaxonomyExplorer } from "./ProductTaxonomyExplorer";
 import { RatingSpectrumExplorer } from "./RatingSpectrumExplorer";
 import { ScientificDomainExplorer } from "./ScientificDomainExplorer";
 import { SparkTimingScope, SparkTimingCard, StageBadge } from "./SparkTimings";
@@ -176,6 +177,7 @@ export function ModernLabDashboard({task,heading}:{task:string;heading:string}){
  {task==="arxiv_multilabel"&&<ArxivDashboard key={model.name} report={report} model={model}/>}
  {task==="yelp_reviews"&&<LazyPlot height={500} label="Rating Spectrum Explorer" render={()=> <RatingSpectrumExplorer report={report} model={model} onSelectModel={select}/>}/>}
  {task==="yelp_reviews"&&<YelpDashboard key={model.name} report={report} model={model}/>}
+ {task==="amazon_hierarchical"&&<LazyPlot height={500} label="Product Taxonomy Explorer" render={()=> <ProductTaxonomyExplorer report={report} model={model} onSelectModel={select}/>}/>}
  {task==="amazon_hierarchical"&&<AmazonDashboard key={model.name} report={report} model={model}/>}
  {task==="higgs_fuzzy"&&<HiggsDashboard report={report}/>}
  <ModelGraphs report={report} model={model} task={task} classIdx={classIdx} setClass={setClass}/>
