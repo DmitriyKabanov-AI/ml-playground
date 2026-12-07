@@ -20,12 +20,12 @@ services:
       resources:
         limits:
           cpus: '0.25'
-          memory: 256m
+          memory: 512m
           pids: 256
         reservations:
           cpus: '0.05'
-          memory: 64m
-    shm_size: '128m'
+          memory: 128m
+    shm_size: '256m'
 
   # ---------- Jupyter Lab ----------
   ml:
@@ -49,8 +49,14 @@ services:
       PYTHONUNBUFFERED: "1"
       SPARK_MASTER_URL: "spark://spark-master:7077"
       WEATHER_EXECUTION_MODE: "auto"
-      WEATHER_SPARK_CORES: "8"                
-      WEATHER_SPARK_EXECUTOR_MEMORY: "10g"     
+      # Общие параметры для ноутбуков классификации и других Spark-задач.
+      # Один executor: 16 CPU / 18g heap, driver: 6g из лимита ml 12g.
+      SPARK_CORES: "16"
+      SPARK_EXECUTOR_MEMORY: "18g"
+      SPARK_DRIVER_MEMORY: "6g"
+      SPARK_LOCAL_CORES: "2"
+      WEATHER_SPARK_CORES: "16"
+      WEATHER_SPARK_EXECUTOR_MEMORY: "18g"
     depends_on:
       db:
         condition: service_healthy
@@ -64,12 +70,12 @@ services:
       resources:
         limits:
           cpus: '2.0'
-          memory: 6g
-          pids: 2048
+          memory: 12g
+          pids: 4096
         reservations:
           cpus: '0.25'
-          memory: 1g
-    shm_size: '1g'
+          memory: 2g
+    shm_size: '2g'
 
   # ---------- FastAPI (inference) ----------
   api:
@@ -99,11 +105,11 @@ services:
       resources:
         limits:
           cpus: '0.25'
-          memory: 256m
+          memory: 512m
           pids: 512
         reservations:
           cpus: '0.05'
-          memory: 64m
+          memory: 128m
 
   # ---------- Фронт: Next.js static → nginx ----------
   web:
@@ -130,11 +136,11 @@ services:
       resources:
         limits:
           cpus: '0.10'
-          memory: 256m
+          memory: 512m
           pids: 256
         reservations:
           cpus: '0.05'
-          memory: 64m
+          memory: 128m
 
   # ---------- Spark: master ----------
   # Master UI:  :8085   (8080 занят airflow-webserver)
@@ -176,11 +182,11 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.25'
-          memory: 512m
+          cpus: '0.50'
+          memory: 1g
           pids: 1024
         reservations:
-          cpus: '0.1'
+          cpus: '0.15'
           memory: 256m
 
   # ---------- Spark: worker ----------
@@ -196,12 +202,14 @@ services:
     user: root
     depends_on:
       - spark-master
+    # 24g — лимит контейнера; 20g — бюджет executor heap у Worker.
+    # Запас 4g для JVM, Python workers, native memory и служебных процессов.
     command: >
       /opt/spark/bin/spark-class
       org.apache.spark.deploy.worker.Worker
       spark://spark-master:7077
-      --cores 8
-      --memory 12g
+      --cores 16
+      --memory 20g
       --webui-port 8086
     environment:
       SPARK_NO_DAEMONIZE: "true"
@@ -215,16 +223,16 @@ services:
       - ./spark-state/work:/opt/spark/work
       - ./spark-state/ivy:/opt/spark/.ivy2
       - ./spark-state/events:/opt/spark/events
-    shm_size: '2g'
+    shm_size: '3g'
     deploy:
       resources:
         limits:
-          cpus: '8.0'
-          memory: 16g
-          pids: 2048
+          cpus: '16.0'
+          memory: 24g
+          pids: 4096
         reservations:
-          cpus: '1.0'
-          memory: 2g
+          cpus: '2.0'
+          memory: 4g
 
   # ---------- Spark: history server ----------
   # History UI: :18080
@@ -253,12 +261,12 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '0.15'
-          memory: 256m
+          cpus: '0.25'
+          memory: 512m
           pids: 512
         reservations:
-          cpus: '0.05'
-          memory: 128m
+          cpus: '0.10'
+          memory: 256m
 
 volumes:
   jupyter-data:
