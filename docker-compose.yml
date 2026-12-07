@@ -50,13 +50,13 @@ services:
       SPARK_MASTER_URL: "spark://spark-master:7077"
       WEATHER_EXECUTION_MODE: "auto"
       # Общие параметры для ноутбуков классификации и других Spark-задач.
-      # Один executor: 16 CPU / 18g heap, driver: 6g из лимита ml 12g.
-      SPARK_CORES: "16"
-      SPARK_EXECUTOR_MEMORY: "18g"
-      SPARK_DRIVER_MEMORY: "6g"
+      # Один executor: 20 CPU / 20g heap, driver: 8g из лимита ml 16g.
+      SPARK_CORES: "20"
+      SPARK_EXECUTOR_MEMORY: "20g"
+      SPARK_DRIVER_MEMORY: "8g"
       SPARK_LOCAL_CORES: "2"
-      WEATHER_SPARK_CORES: "16"
-      WEATHER_SPARK_EXECUTOR_MEMORY: "18g"
+      WEATHER_SPARK_CORES: "20"
+      WEATHER_SPARK_EXECUTOR_MEMORY: "20g"
     depends_on:
       db:
         condition: service_healthy
@@ -70,7 +70,7 @@ services:
       resources:
         limits:
           cpus: '2.0'
-          memory: 12g
+          memory: 16g
           pids: 4096
         reservations:
           cpus: '0.25'
@@ -202,14 +202,14 @@ services:
     user: root
     depends_on:
       - spark-master
-    # 24g — лимит контейнера; 20g — бюджет executor heap у Worker.
-    # Запас 4g для JVM, Python workers, native memory и служебных процессов.
+    # 30g — лимит контейнера; 22g — бюджет executor heap у Worker.
+    # Запас 8g для JVM, Python workers, native memory и служебных процессов.
     command: >
       /opt/spark/bin/spark-class
       org.apache.spark.deploy.worker.Worker
       spark://spark-master:7077
-      --cores 16
-      --memory 20g
+      --cores 20
+      --memory 22g
       --webui-port 8086
     environment:
       SPARK_NO_DAEMONIZE: "true"
@@ -227,8 +227,8 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '16.0'
-          memory: 24g
+          cpus: '20.0'
+          memory: 30g
           pids: 4096
         reservations:
           cpus: '2.0'
