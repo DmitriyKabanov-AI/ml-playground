@@ -1,5 +1,6 @@
 "use client";
 import { useId, useState } from "react";
+import { HiggsCollisionLaboratory } from "./HiggsCollisionLaboratory";
 import { ProductTaxonomyExplorer } from "./ProductTaxonomyExplorer";
 import { RatingSpectrumExplorer } from "./RatingSpectrumExplorer";
 import { ScientificDomainExplorer } from "./ScientificDomainExplorer";
@@ -179,7 +180,8 @@ export function ModernLabDashboard({task,heading}:{task:string;heading:string}){
  {task==="yelp_reviews"&&<YelpDashboard key={model.name} report={report} model={model}/>}
  {task==="amazon_hierarchical"&&<LazyPlot height={500} label="Product Taxonomy Explorer" render={()=> <ProductTaxonomyExplorer report={report} model={model} onSelectModel={select}/>}/>}
  {task==="amazon_hierarchical"&&<AmazonDashboard key={model.name} report={report} model={model}/>}
- {task==="higgs_fuzzy"&&<HiggsDashboard report={report}/>}
+ {task==="higgs_fuzzy"&&<HiggsCollisionLaboratory report={report} model={model} onSelectModel={select}/>}
+ {task==="higgs_fuzzy"&&<HiggsDashboard report={report} hideSimulator/>}
  <ModelGraphs report={report} model={model} task={task} classIdx={classIdx} setClass={setClass}/>
  {task!=="arxiv_multilabel"&&task!=="yelp_reviews"&&task!=="amazon_hierarchical"&&<DiagnosticsSection report={report} model={model} task={task}/>}
  <SparkTimingCard report={report} model={model}/>
