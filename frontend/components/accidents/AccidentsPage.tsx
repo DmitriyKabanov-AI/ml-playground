@@ -9,6 +9,7 @@ import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import type { MapData } from "./AccidentGeoMap";
 const AccidentGeoMap = lazy(() => import("./AccidentGeoMap"));
+import { DatasetSplit, reportSplit } from "@/components/classification/DatasetSplit";
 import { HeroCard, MetricTile, NarrativeCard, SparkRunCard, SectionTitle, ReportError, ReportSkeleton } from "@/components/classification/original/reportUi";
 import { type AccidentsReport, fmtPct, fmtInt, fmtCompact } from "@/lib/data/reports";
 
@@ -450,6 +451,7 @@ export default function AccidentsPage() {
     <div className="flex flex-wrap gap-2">
       <Badge>{report.meta.dataset}</Badge><Badge>{fmtCompact(report.meta.n_samples)} аварий</Badge><Badge tone="danger">Дисбаланс {fmtInt(report.meta.target_stats.imbalance_ratio)} : 1</Badge><Badge tone="info">{report.meta.n_features} признаков</Badge><Badge tone="warning">Редкие классы: {rare.join(", ")||"—"}</Badge><Badge tone="info">{current.source} · test{newSplit ? " · 80/10/10" : ""}</Badge>
     </div>
+    <DatasetSplit sizes={reportSplit(lab)} attribute="Признаков" value={report.meta.n_features} source="lab.json"/>
     <FamilyPicker runs={runs} current={current} onSelect={select}/>
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">{metricCols.map(c=><MetricTile key={c.key} label={c.label} value={display(c,current.values[c.key])} tone={c.key==="f1_macro"?"text-emerald-500":undefined}/>)}</div>
     <Comparison runs={runs} current={current} onSelect={select} rare={rare}/>

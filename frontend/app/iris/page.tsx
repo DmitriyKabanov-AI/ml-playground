@@ -1,11 +1,12 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
+import { DatasetSplit, reportSplit } from "@/components/classification/DatasetSplit";
 import { ScenarioShell } from "@/components/classification/ScenarioShell";
 import { findLabModel, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import type { Diagnostics, Model, Point } from "@/components/classification/labTypes";
 import { Bars, Lines, DecisionBoundary } from "@/components/classification/charts/LabCharts";
-import { HeroCard, MetricTile, ReportSkeleton } from "@/components/classification/original/reportUi";
+import { HeroCard, MetricTile, ReportSkeleton, NarrativeCard } from "@/components/classification/original/reportUi";
 import { Card, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { IrisLiveSimulator } from "@/components/iris/IrisLiveSimulator";
@@ -236,13 +237,20 @@ function IrisContent(){
   return <div className="space-y-6 min-w-0" data-export-model={current.name} data-export-lab-model={current.lab?.name} data-export-split={current.lab?"test":undefined} data-export-class={current.lab?idx:undefined}>
     <HeroCard kicker="Iris · Многоклассовая классификация" title={current.name} badges={current.best?[{text:"best · val",tone:"success"}]:[]} value={display(mainMetric,current.values[mainMetric])} valueLabel={mainMetric==="mcc"?"MCC":"Macro F1"} subtitle="Сбалансированный датасет: три вида ирисов, четыре признака."/>
     <div className="flex flex-wrap gap-2"><Badge>150 образцов</Badge><Badge>3 класса</Badge><Badge>4 признака</Badge><Badge tone="info">{current.source} · test</Badge>{sampleCount>0&&<Badge>Test · {sampleCount} объектов</Badge>}</div>
+    <DatasetSplit sizes={reportSplit(lab)} attribute="Признаков" value={4} source="lab.json"/>
     <FamilyPicker runs={runs} current={current} onSelect={select}/>
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">{COLUMNS.filter(c=>c.key!=="train_seconds"&&finite(current.values[c.key])).map(c=><MetricTile key={c.key} label={c.label} value={display(c.key,current.values[c.key])}/>)}</div>
     <Comparison runs={runs} current={current} onSelect={select}/>
     <section className="space-y-3"><h2 className="text-sm font-semibold">Демонстрационный симулятор Iris</h2><p className="text-xs text-slate-500">Симулятор использует исходные точки Iris; не является инференсом выбранной модели.</p>{points.length?<IrisLiveSimulator data={points} correlation={lab?.diagnostics?.correlation?<IrisCorrelation correlation={lab.diagnostics.correlation}/>:undefined}/>:<Card><p className="text-xs text-slate-500">Точки недоступны: в lab.json нет поля points.</p>{lab?.diagnostics?.correlation&&<div className="mt-4"><IrisCorrelation correlation={lab.diagnostics.correlation}/></div>}</Card>}</section>
     <ModelGraphs key={current.id} run={current} classIdx={idx} onClass={setClassIndex}/>
     <IrisDiagnostics d={lab?.diagnostics} classes={lab?.classes??current.classes} best={lab?.best_model??null} models={lab?.models??[]} run={current}/>
+    <NarrativeCard items={[
+      {title:"Данные",text:"Iris: 150 образцов трёх видов ирисов. Четыре числовых признака — длина и ширина чашелистика и лепестка."},
+      {title:"Метрика",text:"MCC оценивает согласие всех классов с фактическими метками; Macro F1 даёт каждому виду одинаковый вес. Accuracy — доля правильных прогнозов."},
+      {title:"Симулятор",text:"Изменяйте четыре признака, чтобы исследовать принадлежность к видам. Симулятор использует исходные точки и не является инференсом выбранной модели."},
+      {title:"Вывод исходного отчёта",text:lab?.best_model?`Лучшая модель по сохранённой validation: ${lab.best_model}.`:undefined},
+      {title:"Разбиение",text:lab?.split_note}, {title:"Источник",text:lab?.source},
+    ]} rules={{mcc:"MCC: выше — лучше",macro:"Macro F1: равный вес каждого вида",test:"Итоговые метрики выбранной модели — test",sim:"Симулятор не меняет сохранённые результаты"}}/>
     {lab&&<p className="text-[11px] text-slate-500">★ — выбор модели по сохранённой validation. Метрики и графики выбранной модели — test. {lab.split_note}</p>}
   </div>;
 }
-

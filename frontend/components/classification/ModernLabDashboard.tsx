@@ -5,7 +5,8 @@ import { SparkTimingScope, SparkTimingCard, StageBadge } from "./SparkTimings";
 import { LazyPlot } from "./charts/LazyPlot";
 import { DecisionBoundary, Lines, Bars } from "./charts/LabCharts";
 import { Card, CardTitle } from "@/components/ui/Card";
-import { HeroCard, MetricTile, ReportSkeleton } from "./original/reportUi";
+import { HeroCard, MetricTile, ReportSkeleton, NarrativeCard } from "./original/reportUi";
+import { DatasetSplit, reportSplit } from "./DatasetSplit";
 import { useScenarioLab } from "./ScenarioLabContext";
 import type { Num, MetricMap, Point, Diagnostics, Report, Model } from "./labTypes";
 import { GRID, SELECT, ArxivDashboard, YelpDashboard, AmazonDashboard, HiggsDashboard, Heatmap } from "./TaskVisualizations";
@@ -76,12 +77,31 @@ function Comparison({report,model,select}:{report:Report;model:Model;select:(m:M
  <div className="mc-table-wrap"><table className="mc-table"><colgroup><col className="mc-col-model"/>{columns.map(k=><col key={k} className={k.endsWith("seconds")?"mc-col-time":undefined}/>)}</colgroup><thead><tr><th className="text-left">Модель</th>{columns.map(k=><th key={k} scope="col" aria-sort={k===metric?(lower(k)?"ascending":"descending"):"none"}><button type="button" onClick={()=>setSort(k)}>{metricLabel(k)}{k===metric?(lower(k)?" ↑":" ↓"):""}</button></th>)}</tr></thead><tbody>{orderedModels(report.models,metric).map(m=><tr key={m.name} className="border-t border-border"><td className="mc-model-cell"><ModelButton run={{name:m.name,best:m.name===report.best_model,source:"lab.json"}} active={m.name===model.name} onSelect={()=>select(m)} filterId={filterId}/></td>{columns.map(k=><td key={k} data-label={metricLabel(k)} className="text-right font-mono"><span className="mc-value">{display(k,value(m,k))}</span></td>)}</tr>)}</tbody></table></div></Card>;
 }
 
-function splitSize(report:Report,s:string){const explicit=report.split_sizes?.[s];if(finite(explicit))return explicit;if(report.kind==="multilabel")return undefined;const counts=report.split_counts?.[s];return counts?.length?counts.reduce((a,b)=>a+b,0):undefined;}
 function Dataset({report}:{report:Report}){
- const entries=[{key:"train",name:"Train",color:"#10b981"},{key:"validation",name:"Validation",color:"#6366f1"},{key:"test",name:"Test",color:"#f59e0b"}];
- const sizes=entries.map(e=>splitSize(report,e.key));const total=sizes.reduce<number>((a,v)=>a+(v??0),0),known=sizes.every(finite)&&total>0;
- const meta=report as Report&{data_fraction?:number;train_cap?:number;actual_train_rows?:number;text_dim?:number;feature_count?:number;spark_info?:Record<string,unknown>};
- return <div className="space-y-2"><div className="flex flex-wrap gap-2 text-xs">{entries.map((e,i)=><span key={e.key} className="rounded-lg border border-border px-3 py-1.5"><span className="inline-block h-2 w-2 rounded-full mr-1.5" style={{background:e.color}}/>{e.name} <b className="font-mono">{finite(sizes[i])?sizes[i]!.toLocaleString("ru-RU"):"—"}</b>{known?` · ${(100*sizes[i]!/total).toFixed(1)}%`:""}</span>)}<span className="rounded-lg border border-border px-3 py-1.5">{report.kind==="multilabel"?"Меток":"Классов"}: <b>{report.classes.length}</b></span>{finite(meta.data_fraction)&&<span className="rounded-lg border border-border px-3 py-1.5">Доля корпуса: <b>{(100*meta.data_fraction).toFixed(1)}%</b></span>}{finite(meta.train_cap)&&<span className="rounded-lg border border-border px-3 py-1.5">Train cap: <b>{meta.train_cap.toLocaleString("ru-RU")}</b></span>}</div>{known&&<div className="flex h-1.5 rounded-full overflow-hidden">{entries.map((e,i)=><span key={e.key} style={{width:`${100*sizes[i]!/total}%`,background:e.color}}/>)}</div>}</div>;
+ const meta=report as Report&{text_dim?:number;feature_count?:number};
+ const attribute=report.kind==="multilabel"?"Меток":report.task==="higgs_fuzzy"?"Признаков":"Классов";
+ const value=report.task==="higgs_fuzzy"?meta.feature_count??28:report.classes.length;
+ return <DatasetSplit sizes={reportSplit(report)} attribute={attribute} value={value} source="Разбиение корпуса до ограничения обучающей выборки · lab.json"/>;
+}
+const READING: Record<string,{data:string;metric:string;detail:string;rules:Record<string,string>}> = {
+ arxiv_multilabel:{data:"Заголовок и аннотация научной статьи преобразуются в TF-IDF. Целевые метки — наиболее частые научные домены, выбранные по train. У статьи может быть несколько меток или ни одной из целевых.",metric:"Macro F1 усредняет F1 по доменам с одинаковым весом. Micro F1 отражает качество по всем бинарным решениям, а Subset accuracy требует полного совпадения набора меток.",detail:"Каждый домен оценивается независимо. Индивидуальные пороги подбираются на validation. Карта показывает SVD-проекцию текстовых признаков test; близость точек не гарантирует совпадения тематики. Созвездие показывает оценки доменов выбранной статьи.",rules:{macro:"Macro F1 — равный вес каждому домену",threshold:"Пороги Explorer не меняют опубликованные метрики test",hamming:"Hamming loss — доля ошибочных бинарных меток; меньше лучше",map:"Цвет точки не означает единственную категорию"}},
+ yelp_reviews:{data:"Текст отзыва → рейтинг 1–5 звёзд. Дата, ID и votes исключены из признаков; дата используется для хронологического разбиения.",metric:"Macro F1 — критерий выбора модели по validation. Quadratic Weighted Kappa учитывает порядок звёзд и сильнее штрафует далёкие ошибки.",detail:"Ordinal MAE показывает среднее отклонение в звёздах, Within ±1 — долю прогнозов с ошибкой не более одной звезды. Знак ошибки на карте рейтингов показывает завышение или занижение оценки.",rules:{macro:"Macro F1 — равный вес каждой оценке",qwk:"QWK учитывает расстояние между звёздами",mae:"Ordinal MAE: меньше лучше",time:"Test — более поздние отзывы, не случайная выборка"}},
+ amazon_hierarchical:{data:"Текстовые признаки метаданных товаров используются для определения пути категории. Целевые категории и main_category исключены из входных признаков.",metric:"Hierarchical F1 учитывает совпавший префикс пути. Exact Path Accuracy требует полного совпадения всех уровней категории.",detail:"Дерево позволяет оценить качество маршрутизации по корневым категориям и дочерним ветвям. Ошибка внутри правильной ветви отличается от ошибки выбора корня.",rules:{prefix:"Hierarchical F1 учитывает частичное совпадение пути",exact:"Exact Path Accuracy — только полное совпадение",distance:"Tree distance: меньше лучше",split:"Разбиение по parent_asin отделяет товары между выборками"}},
+ higgs_fuzzy:{data:"HIGGS — симулированные события физики частиц: Signal и Background. Исходные 28 числовых признаков описывают кинематику событий; нечёткая модель использует собственные признаки и правила.",metric:"F1 положительного класса Signal — критерий выбора модели по validation. Precision и Recall отражают компромисс между ложными сигналами и пропусками.",detail:"Степени принадлежности и сила срабатывания правил характеризуют нечёткое решение; это не автоматически калиброванные вероятности. Симулятор демонстрирует поведение нечётких правил, а не изменяет test-метрики.",rules:{f1:"F1 Signal — основной критерий сравнения",membership:"Степень принадлежности не равна гарантированной вероятности",ambiguity:"Ambiguity rate описывает неоднозначные решения",test:"Итоговые метрики рассчитываются на независимом test"}},
+};
+function ReadingCard({report,model,task}:{report:Report;model:Model;task:string}){
+ const r=READING[task]; if(!r)return null;
+ const best=report.models.find(m=>m.name===report.best_model);
+ const metric=report.selection_metric;
+ const result=best?`${best.name} — выбор по validation: ${title(metric)} = ${display(metric,best.validation.metrics[metric])}; на test: ${display(metric,best.test.metrics[metric])}.`:"Лучшая модель в отчёте не указана.";
+ return <NarrativeCard items={[
+  {title:"Данные",text:r.data}, {title:"Метрика",text:r.metric},
+  {title:"Особенности интерпретации",text:r.detail}, {title:"Вывод исходного отчёта",text:result},
+  {title:"Разбиение",text:report.split_note}, {title:"Источник",text:report.source},
+  {title:"Выбранная модель",text:model.note},
+  {title:"Примечания к эксперименту",text:(report.notes??[]).join(" ")},
+  {title:"Не завершились",text:(report.failed??[]).map(f=>`${f.name}: ${f.error}`).join("; ")},
+ ]} rules={r.rules}/>;
 }
 function ModelGraphs({report,model,task,classIdx,setClass}:{report:Report;model:Model;task:string;classIdx:number;setClass:(i:number)=>void}){
  const ev=model.test,curve=ev.probability?.[classIdx],ml=task==="arxiv_multilabel",binary=task==="higgs_fuzzy",fuzzy=binary&&/fuzzy|неч[её]тк/i.test(model.name),ordinal=task==="yelp_reviews";
@@ -154,8 +174,8 @@ export function ModernLabDashboard({task,heading}:{task:string;heading:string}){
  {task==="amazon_hierarchical"&&<AmazonDashboard key={model.name} report={report} model={model}/>}
  {task==="higgs_fuzzy"&&<HiggsDashboard report={report}/>}
  <ModelGraphs report={report} model={model} task={task} classIdx={classIdx} setClass={setClass}/>
- <DiagnosticsSection report={report} model={model} task={task}/>
+ {task!=="arxiv_multilabel"&&<DiagnosticsSection report={report} model={model} task={task}/>}
  <SparkTimingCard report={report} model={model}/>
- <Card><CardTitle>Данные и методология</CardTitle><p className="text-xs text-slate-500 mt-2 break-words">{report.source}</p><p className="text-xs text-slate-500 mt-2">{report.split_note}</p>{model.note&&<p className="text-xs text-slate-500 mt-2">{model.note}</p>}{(report.notes??[]).map((note,i)=><p key={i} className="text-xs text-slate-500 mt-2">{note}</p>)}{(report.failed??[]).length>0&&<div className="mt-3 space-y-2 text-xs"><p className="text-amber-500 font-semibold">Не завершились: {(report.failed??[]).length} кандидатов / диагностик</p>{(report.failed??[]).map((f,i)=><p key={i} className="break-all"><b>{f.name}:</b> {f.error}</p>)}</div>}</Card>
+ <ReadingCard report={report} model={model} task={task}/>
  </div></SparkTimingScope>;
 }

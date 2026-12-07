@@ -1,4 +1,5 @@
 "use client";
+import { DatasetSplit, reportSplit } from "@/components/classification/DatasetSplit";
 import { AllMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import type { Model as LabModel, Report as LabReport } from "@/components/classification/labTypes";
@@ -627,10 +628,12 @@ export default function FlightDelaysPage() {
           </p>
           {useOriginalLayout && <p className="mt-2 text-xs text-amber-500">В тестовом отчёте отсутствует полный набор счётчиков, порогов или вероятностных кривых для калькулятора {gbtCompact ? "GBT" : decisionTree ? "RandomForest" : "LogReg"}. Ниже показаны все доступные результаты без подстановки данных другой модели.</p>}
         </Card>
+        <DatasetSplit sizes={reportSplit(lab?.report)} attribute="Классов" value={lab?.report?.classes.length} source="lab.json"/>
         {selector}
         <AllMetrics labModel={labOnly} testOnly={elastic} />
         {comparison}
         <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
+        <NarrativeCard items={[{title:"Данные",text:"Рейсы BTS 2015: прогноз задержки не менее 15 минут."},{title:"Метрика",text:"Стоимость ошибок зависит от цен FP и FN. Recall показывает долю обнаруженных задержек, Precision — долю верных предупреждений."},{title:"Разбиение",text:lab?.report?.split_note},{title:"Вывод исходного отчёта",text:lab?.report?.best_model?`Выбор по validation: ${lab.report.best_model}.`:undefined}]} rules={{cost:"Стоимость ошибок зависит от выбранных цен",test:"Метрики отдельного эксперимента — test",ap:"AP оценивает ранжирование без выбора порога"}}/>
       </div>
     );
   }
@@ -687,6 +690,7 @@ export default function FlightDelaysPage() {
         <Badge tone="info">{report.meta.n_features} признаков</Badge>
       </div>
 
+      <DatasetSplit sizes={adaptedModel?reportSplit(lab?.report):{train:report.meta.n_train,validation:report.meta.n_val,test:report.meta.n_test}} attribute={adaptedModel?"Классов":"Признаков"} value={adaptedModel?lab?.report?.classes.length:report.meta.n_features} source={adaptedModel?"lab.json":"report.json"}/>
       {selector}
       {adaptedModel && <p className="text-xs text-slate-500">Метрики и сравнение моделей — тестовая выборка lab.json. EDA и Spark ниже — общие сведения из исходного report.json.</p>}
       {lab && !lab.report && (

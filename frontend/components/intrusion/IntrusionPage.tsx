@@ -1,4 +1,5 @@
 "use client";
+import { DatasetSplit, reportSplit, modelSplit } from "@/components/classification/DatasetSplit";
 import { useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import { IntrusionModelSelector, IntrusionComparisonTable, intrusionChoices, intrusionRun, intrusionFormat, type IntrusionLabModel } from "./IntrusionModels";
@@ -156,6 +157,7 @@ export default function IntrusionPage() {
         {testSize != null && <Badge>Test · {fmtInt(testSize)} потоков</Badge>}
         {labModel.origin === "existing_lab" && <Badge>Ранее рассчитанный эксперимент</Badge>}
       </div>
+      <DatasetSplit sizes={labModel.origin==="existing_lab"?modelSplit(labModel.split_counts):reportSplit(labReport)} attribute="Признаков" value={labModel.origin==="existing_lab"?undefined:report?.meta.n_features} source={labModel.origin==="existing_lab"?"Разбиение ранее рассчитанной модели (если сохранено)":"lab.json"}/>
       <IntrusionModelSelector runs={runs} selected={selected} onSelect={select} />
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <MetricTile label="MCC" value={d ? fmtNum(d.mcc, 4) : val("mcc")} tone="text-emerald-500" hint="Использует все четыре клетки confusion matrix" />
@@ -195,6 +197,7 @@ export default function IntrusionPage() {
           { title: "Способы против дисбаланса", text: nr?.imbalance_methods ?? "" }, { title: "Вывод", text: n.main_conclusion },
           { title: "Разбиение", text: report.meta.split_note },
         ]} rules={n.rules} />}
+        {!(n&&report)&&<NarrativeCard items={[{title:"Данные",text:"Сетевые потоки: задача обнаружения редких атак на фоне обычного трафика."},{title:"Метрика",text:"MCC использует все клетки матрицы ошибок. Recall показывает долю пойманных редких атак; FPR — долю ложных тревог среди обычных потоков."},{title:"Разбиение",text:labModel.origin==="existing_lab"?"Ранее рассчитанный эксперимент; разбиение показано только при наличии сохранённых данных.":labReport.split_note}]} rules={{mcc:"MCC — основная метрика",fpr:"FPR — ложные тревоги",recall:"Recall — обнаружение редких атак"}}/>}
         {!report && <p className="text-xs text-slate-500">Для статистики атак и Spark запустите обновлённый notebook до последней ячейки. Старый lab.json остаётся доступен.</p>}
       </section>
     </div>
