@@ -181,7 +181,7 @@ export function ModernLabDashboard({task,heading}:{task:string;heading:string}){
  {task==="amazon_hierarchical"&&<AmazonDashboard key={model.name} report={report} model={model}/>}
  {task==="higgs_fuzzy"&&<HiggsDashboard report={report}/>}
  <ModelGraphs report={report} model={model} task={task} classIdx={classIdx} setClass={setClass}/>
- {task!=="arxiv_multilabel"&&task!=="yelp_reviews"&&<DiagnosticsSection report={report} model={model} task={task}/>}
+ {task!=="arxiv_multilabel"&&task!=="yelp_reviews"&&task!=="amazon_hierarchical"&&<DiagnosticsSection report={report} model={model} task={task}/>}
  <SparkTimingCard report={report} model={model}/>
  <ReadingCard report={report} model={model} task={task}/>
  </div></SparkTimingScope>;
