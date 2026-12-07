@@ -1,5 +1,6 @@
 "use client";
 import { useId, useState } from "react";
+import { RatingSpectrumExplorer } from "./RatingSpectrumExplorer";
 import { ScientificDomainExplorer } from "./ScientificDomainExplorer";
 import { SparkTimingScope, SparkTimingCard, StageBadge } from "./SparkTimings";
 import { LazyPlot } from "./charts/LazyPlot";
@@ -22,7 +23,7 @@ function DiagnosticPanel({d,classes,best}:{d?:Diagnostics;classes:string[];best:
 
 const TASKS: Record<string, { heading: string; kind: string; metrics: string[]; tiles: string[]; quality: string[] }> = {
   arxiv_multilabel: {heading:"arXiv · миллионы статей",kind:"Многометочная · несколько тегов на статью",metrics:["f1_macro","f1_micro","f1_samples","precision_micro","recall_micro","subset_accuracy","hamming_loss","jaccard_samples","lrap","ranking_loss","average_precision_macro","roc_auc_macro"],tiles:["f1_macro","f1_micro","f1_samples","precision_macro","recall_macro","precision_micro","recall_micro","subset_accuracy","hamming_accuracy","hamming_loss","jaccard_samples","jaccard_micro","average_precision_macro","average_precision_micro","roc_auc_macro","roc_auc_micro","lrap","ranking_loss","coverage_error","log_loss","brier_score","brier_skill_score","ece","mce","label_cardinality","predicted_cardinality","label_density","f1_weighted","precision_weighted","recall_weighted"],quality:["f1_macro","f1_micro","f1_samples","lrap"]},
-  yelp_reviews: {heading:"Yelp Reviews · 6.99 млн",kind:"Порядковая · рейтинг 1–5 звёзд",metrics:["f1_macro","quadratic_weighted_kappa","ordinal_mae","ordinal_rmse","within_one_accuracy","accuracy","balanced_accuracy","mcc","f1_weighted","roc_auc_ovr_macro","average_precision_macro"],tiles:["quadratic_weighted_kappa","ordinal_mae","ordinal_rmse","within_one_accuracy","f1_macro","accuracy","balanced_accuracy","mcc","f1_weighted","log_loss"],quality:["quadratic_weighted_kappa","f1_macro","f1_weighted","within_one_accuracy"]},
+  yelp_reviews: {heading:"Yelp Reviews · 6.99 млн",kind:"Порядковая · рейтинг 1–5 звёзд",metrics:["f1_macro","quadratic_weighted_kappa","ordinal_mae","ordinal_rmse","within_one_accuracy","accuracy","balanced_accuracy","mcc","f1_weighted","roc_auc_ovr_macro","average_precision_macro"],tiles:["quadratic_weighted_kappa","ordinal_mae","ordinal_rmse","within_one_accuracy","f1_macro","accuracy","balanced_accuracy","mcc","f1_weighted","precision_macro","recall_macro","precision_micro","recall_micro","log_loss","brier_score","brier_skill_score","roc_auc_ovr_macro","average_precision_macro","ece","mce"],quality:["quadratic_weighted_kappa","f1_macro","f1_weighted","within_one_accuracy"]},
   amazon_hierarchical: {heading:"Amazon Taxonomy · ~1.6 млн",kind:"Иерархическая · дерево категорий",metrics:["hierarchical_f1","hierarchical_precision","hierarchical_recall","path_exact_accuracy","level1_accuracy","level2_accuracy","tree_distance_mean","f1_macro","balanced_accuracy","mcc","f1_weighted"],tiles:["hierarchical_f1","hierarchical_precision","hierarchical_recall","path_exact_accuracy","level1_accuracy","level2_accuracy","tree_distance_mean","f1_macro","balanced_accuracy","mcc"],quality:["level1_accuracy","level2_accuracy","path_exact_accuracy","hierarchical_f1"]},
   higgs_fuzzy: {heading:"HIGGS · 11 млн",kind:"Нечёткая · степень принадлежности",metrics:["f1","mcc","roc_auc","average_precision","pr_auc_trapezoid","precision","recall","specificity","balanced_accuracy","accuracy","fpr"],tiles:["f1","mcc","roc_auc","average_precision","precision","recall","balanced_accuracy","accuracy","specificity","fpr"],quality:["f1","mcc","roc_auc","average_precision"]},
 };
@@ -162,7 +163,7 @@ export function ModernLabDashboard({task,heading}:{task:string;heading:string}){
  const select=(m:Model)=>{state?.choose(m.name);setClass(0);};
  const classIdx=task==="higgs_fuzzy"?Math.min(1,report.classes.length-1):Math.max(0,Math.min(classChoice,report.classes.length-1));
  const availableKeys=Array.from(new Set([report.selection_metric,...config.tiles])).filter(k=>finite(model.test.metrics[k]));
- const keys=task==="arxiv_multilabel"?availableKeys:availableKeys.slice(0,10);
+ const keys=task==="arxiv_multilabel"||task==="yelp_reviews"?availableKeys:availableKeys.slice(0,10);
  const best=model.name===report.best_model,baseline=modelFamily(model)==="Baseline";
  const modelBadges=[...(best?[{text:"best · val",tone:"success" as const}]:[]),...(baseline?[{text:"Baseline",tone:"danger" as const}]:[])];
  return <SparkTimingScope report={report} model={model}><div className="space-y-6" data-export-model={model.name} data-export-lab-model={model.name} data-export-split="test" data-export-class={classIdx}>
@@ -173,6 +174,7 @@ export function ModernLabDashboard({task,heading}:{task:string;heading:string}){
  <Comparison report={report} model={model} select={select}/>
  {task==="arxiv_multilabel"&&<LazyPlot height={500} label="Scientific Domain Explorer" render={()=> <ScientificDomainExplorer report={report} model={model} onSelectModel={select}/>}/>}
  {task==="arxiv_multilabel"&&<ArxivDashboard key={model.name} report={report} model={model}/>}
+ {task==="yelp_reviews"&&<LazyPlot height={500} label="Rating Spectrum Explorer" render={()=> <RatingSpectrumExplorer report={report} model={model} onSelectModel={select}/>}/>}
  {task==="yelp_reviews"&&<YelpDashboard key={model.name} report={report} model={model}/>}
  {task==="amazon_hierarchical"&&<AmazonDashboard key={model.name} report={report} model={model}/>}
  {task==="higgs_fuzzy"&&<HiggsDashboard report={report}/>}
