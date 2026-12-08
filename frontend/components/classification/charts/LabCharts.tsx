@@ -12,12 +12,13 @@ export function Lines({name,data,x,keys,diagonal=false,reference,unit=false,intr
  const makeOption=():EChartsOption=>({...base,xAxis:{...axis,type:"value",name:x,nameLocation:"middle",nameGap:24,min:unit?0:undefined,max:unit?1:undefined,scale:!unit},yAxis:{...axis,type:"value",min:unit?0:undefined,max:unit?1:undefined,scale:!unit},series:[...keys.map((k,i)=>({name:k.replace(/_/g," "),type:"line" as const,data:data.filter(r=>r[x]!=null&&Number.isFinite(r[x])).map(r=>[r[x],r[k]??null]),showSymbol:false,connectNulls:false,lineStyle:{width:2.2,color:palette[i%palette.length]},...(i===0&&reference!=null?{markLine:{silent:true,symbol:"none",lineStyle:{color:"#94a3b8",type:"dashed" as const},data:[{yAxis:reference}],label:{show:true}}}: {})})),...(diagonal?[{name:"Baseline",type:"line" as const,data:[[0,0],[1,1]],showSymbol:false,lineStyle:{type:"dashed" as const,color:"#94a3b8"}}]:[])]});
  return <Card>{intro}<CardTitle className={intro?"mt-5":undefined}>{name}</CardTitle><StageBadge kind={timingKind(name)}/>{data.length&&keys.length?<LazyPlot height={300} render={()=> <EChart option={makeOption()} height={300} label={name}/>}/>:<p className="text-xs text-slate-500 mt-4">Нет данных для этого графика.</p>}</Card>;
 }
-export function Bars({name,data,keys}:{name:string;data:Row[];keys:string[]}) {
+export function Bars({name,data,keys,height}:{name:string;data:Row[];keys:string[];height?:number}) {
  const horizontal=data.length>8||data.some(r=>String(r.name).length>20);
+ const chartHeight=height??(horizontal?Math.max(300,Math.min(1000,data.length*28+90)):300);
  const cat={...axis,type:"category" as const,data:data.map(r=>String(r.name)),axisLabel:{fontSize:10,interval:0,rotate:horizontal?0:data.length>5?25:0,width:horizontal?160:110,overflow:"truncate" as const},inverse:horizontal};
  const value={...axis,type:"value" as const};
  const makeOption=():EChartsOption=>({...base,tooltip:{...base.tooltip as object,trigger:"axis",axisPointer:{type:"shadow"}},grid:{left:10,right:20,top:30,bottom:50,containLabel:true},xAxis:horizontal?value:cat,yAxis:horizontal?cat:value,series:keys.map((k,i)=>({name:k.replace(/_/g," "),type:"bar",barMaxWidth:34,data:data.map(r=>typeof r[k]==="number"?r[k] as number:null),itemStyle:{color:palette[i%palette.length],borderRadius:horizontal?[0,5,5,0]:[5,5,0,0]}}))});
- return <Card><CardTitle>{name}</CardTitle><StageBadge kind={timingKind(name)}/>{data.length?<LazyPlot height={horizontal?Math.max(300,Math.min(1000,data.length*28+90)):300} render={()=> <EChart option={makeOption()} height={horizontal?Math.max(300,Math.min(1000,data.length*28+90)):300} label={name}/>}/>:<p className="text-xs text-slate-500 mt-4">Нет данных.</p>}</Card>;
+ return <Card><CardTitle>{name}</CardTitle><StageBadge kind={timingKind(name)}/>{data.length?<LazyPlot height={chartHeight} render={()=> <EChart option={makeOption()} height={chartHeight} label={name}/>}/>:<p className="text-xs text-slate-500 mt-4">Нет данных.</p>}</Card>;
 }
 type Boundary={x:number[];y:number[];surfaces:Record<string,number[]>;points:{x:number;y:number;label:number}[]};
 export function DecisionBoundary({data,classes}:{data:Boundary;classes:string[]}){
