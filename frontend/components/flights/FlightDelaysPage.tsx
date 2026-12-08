@@ -49,7 +49,7 @@ function CostExplorer({
   const sw = model.sweep;
   const shown = thr ?? model.threshold;
 // Ищем порог с минимальной ценой потерь; при равенстве цены — самый низкий порог.
-const { bestThr, bestCost } = useMemo(() => {
+const { bestThr } = useMemo(() => {
   let minCost = Infinity;
   let bestThreshold = sw.thresholds[0] ?? 0;
   for (let i = 0; i < sw.thresholds.length; i += 1) {
@@ -70,7 +70,10 @@ const { bestThr, bestCost } = useMemo(() => {
   }
   return { bestThr: bestThreshold, bestCost: minCost };
 }, [sw, cfp, cfn]);
-  const cur = costPer1000(thr === null ? model.confusion_counts : countsAt(sw, thr), cfp, cfn);
+  const currentCounts = thr === null ? model.confusion_counts : countsAt(sw, thr);
+  const optimumCounts = countsAt(sw, bestThr);
+  const cur = currentCounts.fp * cfp + currentCounts.fn * cfn;
+  const totalOptimum = optimumCounts.fp * cfp + optimumCounts.fn * cfn;
   const baselines = models.filter((m) => m.is_baseline);
   const theory = cfp + cfn > 0 ? cfp / (cfp + cfn) : 0.5;
 
@@ -120,25 +123,25 @@ const { bestThr, bestCost } = useMemo(() => {
         </div>
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-2 mt-4">
+      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.15fr)] gap-3 mt-4 items-stretch">
         <div className="rounded-lg bg-slate-500/5 px-3 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-slate-500">Сейчас (порог {shown.toFixed(2)})</p>
+          <p className="text-[10px] uppercase tracking-wide text-slate-500">Весь test · текущий порог {shown.toFixed(2)}</p>
           <p className="text-lg font-black">{fmtInt(cur)} {unit}</p>
         </div>
         <div className="rounded-lg bg-emerald-500/10 px-3 py-2">
-          <p className="text-[10px] uppercase tracking-wide text-emerald-500">Оптимум на тестовой сетке</p>
-          <p className="text-lg font-black text-emerald-500">{fmtInt(bestCost)} {unit}</p>
+          <p className="text-[10px] uppercase tracking-wide text-emerald-500">Весь test · оптимум на тестовой сетке</p>
+          <p className="text-lg font-black text-emerald-500">{fmtInt(totalOptimum)} {unit}</p>
           <p className="text-[11px] text-slate-500">порог {bestThr.toFixed(2)}</p>
         </div>
         <button
           onClick={() => onThr(bestThr)}
-          className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-3 py-2 text-sm font-semibold text-indigo-500 hover:bg-indigo-500/20 transition-colors"
+          className="rounded-lg border border-indigo-500/40 bg-indigo-500/10 px-5 py-3 w-full min-h-[72px] text-sm font-semibold text-indigo-500 hover:bg-indigo-500/20 transition-colors"
         >
           Применить порог {bestThr.toFixed(2)}
         </button>
       </div>
       <p className="text-[11px] text-slate-500 mt-2">
-        Оптимум найден по тестовой сетке, поэтому слегка оптимистичен: в ноутбуке порог подбирался на отдельной валидации.
+        Суммы рассчитаны по всем рейсам test: FP × цена FP + FN × цена FN. Оптимум на тестовой сетке — ретроспективный сценарий, не независимая оценка; в notebook порог подбирался на validation.
       </p>
 
       <div className="mt-4">
