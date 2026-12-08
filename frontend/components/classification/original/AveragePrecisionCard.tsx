@@ -79,7 +79,7 @@ export function AveragePrecisionCard({
           <p className="text-xs text-slate-500 mb-1">
             AP по моделям (пунктир — baseline без модели, AP = prevalence)<span data-chart-download-slot="" />
           </p>
-          <ResponsiveContainer width="100%" height={300}>
+          <ResponsiveContainer width="100%" height={520}>
             <BarChart data={bars} margin={{ left: 0, right: 8, top: 18 }}>
               <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
               <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
