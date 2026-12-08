@@ -1,8 +1,12 @@
 "use client";
 import {
-  ScatterChart, Scatter, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine,
+  XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine,
   BarChart, Bar, Cell, LabelList,
 } from "@/components/classification/charts/ScenarioCharts";
+import type { EChartsOption } from "echarts";
+import { EChart } from "@/components/classification/charts/EChart";
+import { LazyPlot } from "@/components/classification/charts/LazyPlot";
+import { axis, base } from "@/components/classification/charts/options";
 import { Card } from "@/components/ui/Card";
 import { SectionTitle, PALETTE } from "@/components/classification/original/reportUi";
 import { BinaryModel } from "@/lib/data/reports";
@@ -10,12 +14,56 @@ import {
   brierNoSkill, brierSkill, finite, getBrier, getCalibration, shortName,
 } from "@/lib/data/binaryMetrics";
 
-const invisibleDot = () => <g />;
+type CalibrationPoint = { x: number; y: number; n: number };
+type CalibrationSeries = { name: string; legend: string; color: string; baseline: boolean; symbol: string; points: CalibrationPoint[] };
+
+// Show observed values from actual nonempty bins, never interpolated probabilities.
+function nearestPoint(points: CalibrationPoint[], x: number) {
+  return points.reduce((best, point) => Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best, points[0]);
+}
+
+function calibrationOption(curves: CalibrationSeries[], selectedName: string): EChartsOption {
+  return {
+    ...base,
+    grid: { left: 10, right: 18, top: 26, bottom: 55, containLabel: true },
+    legend: { type: "scroll", bottom: 0, left: "center", data: curves.map(c => c.legend), selectedMode: false, textStyle: { fontSize: 10 } },
+    xAxis: { ...axis, type: "value", min: 0, max: 1, name: "Предсказано", nameLocation: "middle", nameGap: 27,
+      axisPointer: { show: true, snap: true, label: { show: false } } },
+    yAxis: { ...axis, type: "value", min: 0, max: 1, name: "Фактически", nameGap: 12, axisPointer: { show: false } },
+    tooltip: {
+      trigger: "axis", triggerOn: "mousemove|click", confine: true, renderMode: "richText", transitionDuration: 0,
+      axisPointer: { axis: "x", type: "line", snap: true, label: { show: false }, lineStyle: { color: "#818cf8", type: "dashed", width: 1 } },
+      formatter: (params: unknown) => {
+        const p = (Array.isArray(params) ? params[0] : params) as { axisValue?: number | string; value?: unknown } | undefined;
+        const x = Number(p?.axisValue ?? (Array.isArray(p?.value) ? p.value[0] : NaN));
+        if (!Number.isFinite(x)) return "";
+        const pct = (v: number) => (v * 100).toFixed(2) + "%";
+        return [
+          `Вероятность по оси: ${pct(x)}`,
+          "Ближайшие непустые интервалы каждой модели",
+          ...curves.map(c => {
+            const point = nearestPoint(c.points, x);
+            return `${c.legend}\nПредсказано: ${pct(point.x)} · Фактически: ${pct(point.y)}`;
+          }),
+        ].join("\n");
+      },
+    },
+    series: [
+      { type: "line", name: "Идеальная калибровка", data: [[0, 0], [1, 1]], showSymbol: false, silent: true,
+        tooltip: { show: false }, lineStyle: { color: "#94a3b8", type: "dashed", width: 1.4 }, itemStyle: { color: "#94a3b8" } },
+      ...curves.map(c => ({
+        type: "line" as const, name: c.legend, data: c.points.map(p => [p.x, p.y]), showSymbol: true,
+        symbol: c.symbol, symbolSize: c.baseline ? 9 : 5, clip: false, connectNulls: false, smooth: false,
+        lineStyle: { color: c.color, width: c.name === selectedName ? 2.8 : 1.8 }, itemStyle: { color: c.color },
+        z: c.name === selectedName ? 4 : 3,
+      })),
+    ],
+  };
+}
 
 /**
  * Brier Score = средний квадрат ошибки вероятности (p − y)²; ниже — лучше.
- * Слева — Brier всех моделей против «ничего не знающего» предиктора p(1−p),
- * справа — диаграмма калибровки выбранной модели (предсказанная vs фактическая доля задержек).
+ * Слева — диаграммы калибровки всех моделей, справа — Brier против ориентира p(1−p).
  */
 export function BrierScoreCard({
   models, selectedName, prevalence,
@@ -37,11 +85,20 @@ export function BrierScoreCard({
   const sel = models.find((m) => m.name === selectedName);
   const selBrier = sel ? getBrier(sel) : NaN;
   const bss = brierSkill(selBrier, prevalence);
-  const cal = sel ? getCalibration(sel) : null;
-  const calPoints = cal
-    ? cal.mean_pred.map((x, i) => ({ x, y: cal.obs_rate[i], n: cal.n[i] })).filter((p) => finite(p.x) && finite(p.y))
-    : [];
-  const selColor = PALETTE[Math.max(0, trained.findIndex((t) => t.name === selectedName)) % PALETTE.length];
+  const baselines = models.filter(m => m.is_baseline);
+  const curves: CalibrationSeries[] = models.flatMap(m => {
+    const cal = getCalibration(m);
+    if (!cal) return [];
+    const points = cal.mean_pred.map((x, i) => ({ x, y: cal.obs_rate[i], n: cal.n[i] }))
+      .filter(p => finite(p.x) && finite(p.y) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 && finite(p.n) && p.n > 0)
+      .sort((a, b) => a.x - b.x);
+    if (!points.length) return [];
+    const baselineIndex = baselines.findIndex(b => b.name === m.name);
+    return [{ name: m.name, legend: shortName(m.name), baseline: Boolean(m.is_baseline),
+      color: m.is_baseline ? ["#94a3b8", "#e879f9"][baselineIndex % 2] : PALETTE[Math.max(0, trained.findIndex(t => t.name === m.name)) % PALETTE.length],
+      symbol: m.is_baseline ? (baselineIndex % 2 === 0 ? "diamond" : "triangle") : "circle", points }];
+  });
+  const missingCalibration = models.filter(m => !curves.some(c => c.name === m.name)).map(m => m.name);
 
   if (!bars.length) {
     return (
@@ -64,8 +121,19 @@ export function BrierScoreCard({
         <b className="font-mono">{ref.toFixed(4)}</b>. Меньше — лучше.
       </p>
 
-      <div className="grid lg:grid-cols-2 gap-6 mt-4">
-        <div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
+        <div className="min-w-0 w-full">
+          <p className="text-xs text-slate-500 mb-1">
+            Калибровка · все модели (пунктир — идеальная калибровка)<span data-chart-download-slot="" />
+          </p>
+          {curves.length ? (
+            <LazyPlot height={300} render={() => <EChart height={300} option={calibrationOption(curves, selectedName)} label="Калибровка всех моделей на test" />} />
+          ) : (
+            <p className="text-sm text-slate-500 mt-6">В report.json нет данных калибровки.</p>
+          )}
+          {missingCalibration.length > 0 && <p className="text-[11px] text-slate-500 mt-2">Нет данных калибровки: {missingCalibration.join(", ")}.</p>}
+        </div>
+        <div className="min-w-0 w-full">
           <p className="text-xs text-slate-500 mb-1">Brier по моделям (серая линия — ориентир p(1−p))<span data-chart-download-slot="" /></p>
           <ResponsiveContainer width="100%" height={300}>
             <BarChart data={bars} margin={{ left: 0, right: 8, top: 18 }}>
@@ -104,48 +172,6 @@ export function BrierScoreCard({
             </BarChart>
           </ResponsiveContainer>
         </div>
-
-        <div>
-          <p className="text-xs text-slate-500 mb-1">
-            Калибровка · {sel?.name ?? "—"} (на диагонали — вероятности честные)<span data-chart-download-slot="" />
-          </p>
-          {calPoints.length ? (
-            <ResponsiveContainer width="100%" height={300}>
-              <ScatterChart margin={{ left: 0, right: 12, top: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis type="number" dataKey="x" domain={[0, 1]} tick={{ fontSize: 11 }}
-                       label={{ value: "предсказанная вероятность", position: "insideBottomRight", fontSize: 10, offset: -2 }} />
-                <YAxis type="number" dataKey="y" domain={[0, 1]} tick={{ fontSize: 11 }} width={34} />
-                <Tooltip
-                  contentStyle={{ fontSize: 12, borderRadius: 12 }}
-                  formatter={(v: number, name: string) => [Number(v).toFixed(3), name === "x" ? "предсказано" : "фактически"]}
-                />
-                <Legend wrapperStyle={{ fontSize: 10 }} />
-                <Scatter
-                  name="идеальная калибровка"
-                  data={[{ x: 0, y: 0 }, { x: 1, y: 1 }]}
-                  line={{ stroke: "#94a3b8", strokeDasharray: "4 4" }}
-                  shape={invisibleDot}
-                  legendType="none"
-                  isAnimationActive={false}
-                />
-                <Scatter
-                  name={sel?.name ?? "модель"}
-                  data={calPoints}
-                  line={{ stroke: selColor, strokeWidth: 2.5 }}
-                  fill={selColor}
-                  legendType="line"
-                  isAnimationActive={false}
-                />
-              </ScatterChart>
-            </ResponsiveContainer>
-          ) : (
-            <p className="text-sm text-slate-500 mt-6">
-              Для этой модели диаграмма калибровки недоступна (baseline выдаёт константу или в report.json нет{" "}
-              <code>calibration</code>).
-            </p>
-          )}
-        </div>
       </div>
 
       <p className="text-[11px] text-slate-500 mt-3">
@@ -161,7 +187,7 @@ export function BrierScoreCard({
             .{" "}
           </>
         ) : null}
-        Диаграмма калибровки строится по 10 равным интервалам score на тестовой выборке.
+        Калибровка строится по 10 равным интервалам score на тестовой выборке; константные baseline отображаются отдельными точками. При наведении в любой части поля графика показаны предсказанная и фактическая доли задержек ближайших непустых интервалов каждой модели (без интерполяции).
       </p>
     </Card>
   );
