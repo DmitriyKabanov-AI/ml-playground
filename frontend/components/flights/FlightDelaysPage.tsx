@@ -4,6 +4,8 @@ import { AllMetrics, useScenarioLab } from "@/components/classification/Scenario
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import type { Model as LabModel, Report as LabReport } from "@/components/classification/labTypes";
 import { useId, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+const AviationControlCenter = dynamic(() => import("./AviationControlCenter"), {ssr:false});
 import { ArrowLeftRight } from "lucide-react";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine,
@@ -614,6 +616,7 @@ export default function FlightDelaysPage() {
   const comparison = <ModelTable choices={choices} originals={originalModels} labReport={lab?.report ?? null}
     selectedName={selected.name} cfp={cfp} cfn={cfn} unit={unit} prevalence={report.meta.target_stats.prevalence} timings={report.meta.spark.timings} onSelect={selectChoice} />;
   const flightView = { allowedNames };
+  const aviation = <AviationControlCenter raw={(report as FlightsReport & {event_explorer?:unknown}).event_explorer} expected={report.meta.n_test} modelName={selected.name} onModel={name=>{const choice=choices.find(c=>c.name===name);if(choice)selectChoice(choice)}} defaultFp={def.fp} defaultFn={def.fn} unit={unit}/>;
 
   // Use the already existing lab components for models without report.json
   // data. Do not invent a threshold sweep, a cost, or feature statistics.
@@ -632,6 +635,7 @@ export default function FlightDelaysPage() {
         {selector}
         <AllMetrics labModel={labOnly} testOnly={elastic} />
         {comparison}
+        {aviation}
         <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
         <NarrativeCard items={[{title:"Данные",text:"Рейсы BTS 2015: прогноз задержки не менее 15 минут."},{title:"Метрика",text:"Стоимость ошибок зависит от цен FP и FN. Recall показывает долю обнаруженных задержек, Precision — долю верных предупреждений."},{title:"Разбиение",text:lab?.report?.split_note},{title:"Вывод исходного отчёта",text:lab?.report?.best_model?`Выбор по validation: ${lab.report.best_model}.`:undefined}]} rules={{cost:"Стоимость ошибок зависит от выбранных цен",test:"Метрики отдельного эксперимента — test",ap:"AP оценивает ранжирование без выбора порога"}}/>
       </div>
@@ -714,6 +718,7 @@ export default function FlightDelaysPage() {
       </div>
 
       {comparison}
+        {aviation}
 
       <div className="space-y-5 min-w-0">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">

@@ -4,6 +4,8 @@ import { useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
 import { IntrusionModelSelector, IntrusionComparisonTable, intrusionChoices, intrusionRun, intrusionFormat, type IntrusionLabModel } from "./IntrusionModels";
 import { useState } from "react";
+import dynamic from "next/dynamic";
+const CyberThreatObservatory = dynamic(() => import("./CyberThreatObservatory"), {ssr:false});
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell,
 } from "@/components/classification/charts/ScenarioCharts";
@@ -176,6 +178,7 @@ export default function IntrusionPage() {
       </div>
 
       <IntrusionComparisonTable runs={runs} selected={selected.choice.name} onSelect={select} />
+      <CyberThreatObservatory raw={(labReport as typeof labReport & {event_explorer?:unknown}).event_explorer} expected={labReport.split_sizes?.test??labReport.split_counts.test?.reduce((a,b)=>a+b,0)??0} modelName={labModel.name} onModel={select} />
 
       {nativeInsights && model && counts && <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 [&>*]:min-w-0">
         {model.sweep?.thresholds?.length && v.threshold != null ? <IntrusionThresholdPanel model={model} thr={thr} onThr={setThr} counts={counts} /> : null}
