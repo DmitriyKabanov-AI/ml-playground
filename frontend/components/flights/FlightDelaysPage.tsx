@@ -2,6 +2,7 @@
 import { DatasetSplit, reportSplit } from "@/components/classification/DatasetSplit";
 import { AllMetrics, useScenarioLab } from "@/components/classification/ScenarioLabContext";
 import { LabDashboard } from "@/components/classification/LabDashboard";
+import { Bars } from "@/components/classification/charts/LabCharts";
 import type { Model as LabModel, Report as LabReport } from "@/components/classification/labTypes";
 import { useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
@@ -641,6 +642,10 @@ export default function FlightDelaysPage() {
       </div>
     );
   }
+  // Move the existing lab chart without substituting legacy report.json values.
+  const importanceLabModel = lab?.report?.models.find(candidate => candidate.name === selected.labName);
+  const relocatedImportance = importanceLabModel?.test.probability?.[1] ? importanceLabModel.feature_importance : undefined;
+  const featureImportanceRelocated = Boolean(relocatedImportance?.length);
   const updateCosts = (patch: Partial<{ fp: number; fn: number }>) => {
     setCosts((current) => ({
       fp: current?.fp ?? def.fp,
@@ -745,10 +750,13 @@ export default function FlightDelaysPage() {
         <RateBars title="Доля задержек по авиакомпаниям" data={report.eda.by_airline} xKey="name" prevalence={datasetPrevalence} horizontal />
         <ImportanceCard items={model.feature_importance} />
       </div>
+      {relocatedImportance?.length ? (
+        <Bars name="Важность признаков · метод зависит от модели" data={relocatedImportance.slice(0,12).map(x=>({name:x.name,value:x.value}))} keys={["value"]} />
+      ) : null}
       {adaptedModel && labOnly ? (
-        <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={flightView} />
+        <LabDashboard key={`flight_delays-${labOnly.name}`} task="flight_delays" heading="Flight Delays" initialModel={labOnly.name} embedded testOnly={elastic} flightView={{...flightView,featureImportanceRelocated}} />
       ) : selected.labName ? (
-        <LabDashboard key={`flight_delays-${selected.labName}`} task="flight_delays" heading="Flight Delays" initialModel={selected.labName} embedded flightView={flightView} />
+        <LabDashboard key={`flight_delays-${selected.labName}`} task="flight_delays" heading="Flight Delays" initialModel={selected.labName} embedded flightView={{...flightView,featureImportanceRelocated}} />
       ) : null}
       </div>
 
