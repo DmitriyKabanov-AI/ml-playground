@@ -12,7 +12,7 @@ import { finite, getAp, shortName, stepPoints } from "@/lib/data/binaryMetrics";
 
 const invisibleDot = () => <g />;
 
-/** Single interactive test PR curve, followed by AP ranking of all models. */
+/** Interactive test PR curve alongside AP ranking of all models. */
 export function AveragePrecisionCard({
   models, selectedName, prevalence, eventExplorer, expectedTest,
 }: { models: BinaryModel[]; selectedName: string; prevalence: number; eventExplorer?: unknown; expectedTest?: number }) {
@@ -45,17 +45,17 @@ export function AveragePrecisionCard({
         Выберите модель и наведите курсор в любую часть поля графика: по ближайшему Recall будут показаны порог score, число отобранных рейсов, FP и FN.
         FP — число ложных предупреждений и их доля среди предсказанных задержек; FN — число пропущенных задержек и их доля среди фактических задержек.
         Для индивидуальных прогнозов расчёт выполняется по всему test с шагом порога 0.001; при одинаковом Recall выбирается минимальный порог, пустые пороги исключены.
-        Ниже — ранжирование моделей по сохранённому AP = Σ (Rₙ − Rₙ₋₁) · Pₙ. Пунктир на обоих графиках — доля фактических задержек, prevalence ({(prevalence*100).toFixed(1)}%), ориентир случайного ранжирования.
+        Справа (на узком экране — ниже) — ранжирование моделей по сохранённому AP = Σ (Rₙ − Rₙ₋₁) · Pₙ. Пунктир на обоих графиках — доля фактических задержек, prevalence ({(prevalence*100).toFixed(1)}%), ориентир случайного ранжирования.
       </p>
 
-      <div className="mt-4 space-y-6 w-full min-w-0">
+      <div className="mt-4 grid w-full min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <div className="w-full min-w-0">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <p className="text-xs text-slate-500 leading-snug">Precision–Recall · test<span data-chart-download-slot=""/></p>
               <p className="mt-1 text-[11px] text-slate-500">Серая линия — prevalence {(prevalence*100).toFixed(1)}%</p>
             </div>
-            <label className="flex flex-col gap-1 min-w-0 w-full sm:w-auto">
+            <label className="flex flex-col gap-1 min-w-0 max-w-full w-full sm:w-auto">
               <span className="text-[11px] text-slate-500">Модель</span>
               <select value={activeName} onChange={e=>setChoice(e.target.value)} className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface px-3 py-2 text-xs focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500" aria-label="Модель PR-кривой">
                 {models.map(m=><option key={m.name} value={m.name}>{m.name} · AP {finite(getAp(m))?getAp(m).toFixed(3):"—"}</option>)}
@@ -75,7 +75,7 @@ export function AveragePrecisionCard({
             </ResponsiveContainer>
           }/>}
         </div>
-        <div>
+        <div className="w-full min-w-0">
           <p className="text-xs text-slate-500 mb-1">
             AP по моделям (пунктир — baseline без модели, AP = prevalence)<span data-chart-download-slot="" />
           </p>
