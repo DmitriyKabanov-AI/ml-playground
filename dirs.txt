@@ -102,6 +102,7 @@ C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\components\shared
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\components\ui
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\components\weather
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\components\classification\charts
+C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\components\classification\explorers
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\components\classification\large-dataset
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\components\classification\original
 C:\Users\Anastasia\Desktop\GitHub\ml-playground\frontend\lib\data
