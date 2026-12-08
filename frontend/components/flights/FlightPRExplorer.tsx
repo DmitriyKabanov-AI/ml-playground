@@ -104,7 +104,7 @@ export default function FlightPRExplorer({raw,expected,modelName,prevalence,colo
   const model=manifest?.models.find(m=>m.name===modelName);
   return <div className="w-full min-w-0">
     {manifest&&model?<LazyPlot height={520} render={()=><Loader key={manifest.directory} manifest={manifest} model={model} prevalence={prevalence} color={color}/>}/>:<>
-      <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">{error||"Для этой модели нет индивидуальных прогнозов в текущем report.json."} Показана сохранённая PR-кривая; точные пороги и FP/FN недоступны.</p>
+      <p className="mt-2 text-[11px] text-slate-500 leading-relaxed">{error||"Для этой модели нет индивидуальных прогнозов в текущем lab.json."} Показана сохранённая PR-кривая; точные пороги и FP/FN недоступны.</p>
       {fallback}
     </>}
   </div>;

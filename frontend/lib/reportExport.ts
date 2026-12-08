@@ -183,24 +183,19 @@ export async function downloadTaskReport(task: string) {
   const screen=visibleSnapshot();
   const base=`/artifacts/classification/${task}/`;
   const loaded=getLoadedLab(task);
-  const observed=performance.getEntriesByType("resource").flatMap(e=>{
-    try {const u=new URL(e.name);return u.origin===location.origin && u.pathname.startsWith(base) && /\.json$/i.test(u.pathname)?[u.pathname]:[];} catch{return [];}
-  });
-  const urls=new Set([base+"lab.json", ...observed]);
-  if (task==="flight_delays") urls.add(base+"report.json");
-  // Single authoritative lab.json for these tasks; never fetch stale report.json / results.json.
-  if (["network_intrusion","iris","accident_severity","arxiv_multilabel","yelp_reviews","amazon_hierarchical","higgs_fuzzy"].includes(task)) {urls.clear();urls.add(base+"lab.json");}
+  // Export exactly the snapshot rendered on the page, never a new or legacy report.
+  if (!loaded || loaded.url !== base + "lab.json") throw Error("Дождитесь загрузки lab.json и повторите скачивание.");
+  const urls = new Set([base + "lab.json"]);
   const sources = await Promise.all([...urls].map(async url=>{
     const pageTiming=timing(url);
     try {
-      let data:unknown, source:string, responseBytes:number|null=null;
-      if (loaded?.url===url) {data=loaded.data;source="loaded_page_snapshot";}
-      else {const response=await fetch(url,{cache:"no-store"});if(!response.ok)throw Error(`HTTP ${response.status}`);const text=await response.text();responseBytes=encoder.encode(text).length;data=JSON.parse(text);source="read_on_export";}
+      const data=loaded.data, source="loaded_page_snapshot";
+      const responseBytes: number | null = null;
       const fields=inventory(data,task);
       let models:unknown = []; let model_audit_error:string|null = null;
       try { models=await modelViews(data,task); } catch (e) { model_audit_error=e instanceof Error?e.message:String(e); }
       const byStatus:Record<string,number>={};for(const row of fields)byStatus[row.status]=(byStatus[row.status]??0)+row.bytes;
-      return {url,status:"ok",source,compact_json_bytes:bytes(data),response_decoded_bytes:responseBytes,initial_resource_timing:pageTiming,export_resource_timing:source==="read_on_export"?timing(url):null,field_bytes_by_status:byStatus,field_inventory:fields,models,model_audit_error,data};
+      return {url,status:"ok",source,compact_json_bytes:bytes(data),response_decoded_bytes:responseBytes,initial_resource_timing:pageTiming,export_resource_timing:null,field_bytes_by_status:byStatus,field_inventory:fields,models,model_audit_error,data};
     } catch (e) {return {url,status:"error",error:e instanceof Error?e.message:String(e),initial_resource_timing:pageTiming};}
   }));
   if (!sources.some(s=>s.status==="ok")) throw Error("Не удалось прочитать ни одного отчёта выбранной задачи.");
@@ -208,7 +203,7 @@ export async function downloadTaskReport(task: string) {
     audit_legend:{displayed:"Отображается или используется для видимого результата",conditional:"Используется при выборе модели, наличии данных или как fallback; не все вложенные значения обязательно видны",internal:"Служебное поле, участвует в логике",not_displayed:"В проверенном интерфейсе сейчас не отображается; это не разрешение на удаление",unreviewed:"Требуется дополнительная проверка"},
     audit_scope:task==="network_intrusion"?"Статическая карта использования полей Network по текущему коду; не трассировка исполнения. Другие сценарии не проверяются этим правилом.":"Исходные JSON, список моделей, размеры и текущий экран; детальная карта использования полей пока реализована для Network Intrusion.",
     size_note:"Размеры полей — компактный UTF-8 JSON значений без ключей/разделителей внешнего объекта; не складываются точно в размер исходного файла. ResourceTiming — фактические показатели браузера, если доступны; нули могут означать кеш или недоступный размер. Данные не удаляются.",
-    scope_note:"Исходные JSON выбранной задачи; бинарные карты, изображения, датасеты и файлы моделей не включаются. Источник read_on_export прочитан заново и может отличаться от ранее загруженного.",sources};
+    scope_note:"Исходные JSON выбранной задачи; бинарные карты, изображения, датасеты и файлы моделей не включаются. Экспортируется только снимок lab.json, загруженный на странице в момент нажатия.",sources};
   const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json;charset=utf-8"});
-  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`${task}_Report.json`;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="Report.json";document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),30_000);
 }

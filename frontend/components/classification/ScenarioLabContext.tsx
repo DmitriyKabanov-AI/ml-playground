@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { Card, CardTitle } from "@/components/ui/Card";
 import type { Report, Model } from "./labTypes";
 import { registerLoadedLab } from "@/lib/reportExportState";
+import { flightReportFromLab } from "../flights/flightLabSnapshot";
 
 type State = {
   report: Report | null;
@@ -27,30 +28,59 @@ export function ScenarioLabProvider({ task, children }: { task: string; children
     setReport(null);
     setError(null);
 
-    fetch(url, { cache: "no-store", signal: controller.signal })
-      .then(async (response) => {
+    let busy = false;
+    let loaded = false;
+    let revision: string | null = null;
+    let generation: string | null = null;
+    const fingerprint = (response: Response) => {
+      const etag = response.headers.get("etag")?.replace(/^W\//, "");
+      const modified = response.headers.get("last-modified");
+      return etag ?? modified ?? null;
+    };
+    async function refresh(probe: boolean) {
+      if (busy || controller.signal.aborted) return;
+      busy = true;
+      try {
+        if (probe && revision) {
+          try {
+            const head = await fetch(`${url}?revision=1`, { method: "HEAD", cache: "no-store", signal: controller.signal });
+            if (head.ok && fingerprint(head) === revision) return;
+          } catch { if (controller.signal.aborted) return; }
+        }
+        const response = await fetch(url, { cache: "no-store", signal: controller.signal });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        return response.json() as Promise<Report>;
-      })
-      .then((value) => {
+        const value = await response.json() as Report;
         if (controller.signal.aborted) return;
-        if (
-          value.schema_version !== 1 ||
-          !value.models?.length ||
-          !value.classes?.length ||
-          !value.models.every((model) => model.test?.metrics && model.validation?.metrics)
-        ) {
+        if (value.schema_version !== 1 || value.task !== task || !value.models?.length ||
+            !value.classes?.length || !value.models.every(model => model.test?.metrics && model.validation?.metrics)) {
           throw new Error("Несовместимый lab.json");
         }
-        setReport(value);
-      })
-      .catch((reason: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(reason instanceof Error ? reason.message : String(reason));
+        if (task === "flight_delays") flightReportFromLab(value);
+        const nextRevision = fingerprint(response);
+        const nextGeneration = value.generated_at;
+        if (!loaded || nextRevision !== revision || nextGeneration !== generation || !nextGeneration) {
+          setReport(value);
         }
-      });
-
-    return () => controller.abort();
+        revision = nextRevision;
+        generation = nextGeneration;
+        loaded = true;
+        setError(null);
+      } catch (reason: unknown) {
+        if (!controller.signal.aborted && !loaded) setError(reason instanceof Error ? reason.message : String(reason));
+        // A failed refresh never substitutes stale fields or a second report.
+      } finally { busy = false; }
+    }
+    void refresh(false);
+    const timer = window.setInterval(() => { if (!document.hidden) void refresh(true); }, 30_000);
+    const onVisible = () => { if (!document.hidden) void refresh(true); };
+    window.addEventListener("focus", onVisible);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onVisible);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [url, attempt]);
 
   useEffect(() => {
@@ -266,12 +296,12 @@ function OriginalSavedMetrics({ model }: { model: Record<string, unknown> }) {
 
   return (
     <>
-      <MetricSet heading="report.json · сохранённые скалярные показатели" values={model} />
+      <MetricSet heading="lab.json · сохранённые скалярные показатели" values={model} />
       {groups.map((key) => isRecord(model[key])
-        ? <SavedMetricGroups key={key} value={model[key] as Record<string, unknown>} prefix={`report.json · ${key}`} />
+        ? <SavedMetricGroups key={key} value={model[key] as Record<string, unknown>} prefix={`lab.json · ${key}`} />
         : null)}
       {rows.length > 0 && (
-        <ClassTable heading="report.json · метрики по классам" classes={classes} rows={rows} />
+        <ClassTable heading="lab.json · метрики по классам" classes={classes} rows={rows} />
       )}
     </>
   );
@@ -370,11 +400,11 @@ export function OriginalMetrics({
   return (
     <div className="space-y-5 rounded-2xl border border-border p-4">
       <h3 className="text-base font-semibold">Все рассчитанные метрики</h3>
-      <AllMetrics values={values} heading={`report.json · ${name} · текущие значения`} labModel={model}>
+      <AllMetrics values={values} heading={`lab.json · ${name} · текущие значения`} labModel={model}>
         {originalModel && <OriginalSavedMetrics model={originalModel} />}
         {model && (
           <p className="text-xs text-slate-500">
-            Метрики report.json и lab.json относятся к отдельным экспериментам; параметры,
+            Метрики отображаются из lab.json; параметры,
             выборки и пороги могут отличаться. Выбранная дополнительная модель: {model.name}.
           </p>
         )}

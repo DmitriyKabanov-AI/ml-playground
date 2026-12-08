@@ -21,11 +21,12 @@ import { FBetaThresholdCard } from "@/components/classification/original/FBetaTh
 import { AveragePrecisionCard } from "@/components/classification/original/AveragePrecisionCard";
 import { BrierScoreCard } from "@/components/classification/original/BrierScoreCard";
 import {
-  FlightsReport, BinaryModel, REPORT_SLUGS, useReport,
+  FlightsReport, BinaryModel,
   countsAt, countsAtIdx, bestCostIdx, costPer1000,
   fmtPct, fmtNum, fmtInt, fmtCompact, isNum,
 } from "@/lib/data/reports";
 import { fullMetrics, getAp, getBrier, brierNoSkill, brierSkill } from "@/lib/data/binaryMetrics";
+import { flightReportFromLab } from "./flightLabSnapshot";
 
 const MONTHS = ["Янв", "Фев", "Мар", "Апр", "Май", "Июн", "Июл", "Авг", "Сен", "Окт", "Ноя", "Дек"];
 
@@ -237,7 +238,7 @@ type ComparisonKey = typeof FLIGHT_COMPARISON_METRICS[number][0];
 type ComparisonValues = Partial<Record<ComparisonKey, number | null>>;
 
 function comparisonValues(original: BinaryModel | undefined, lab: LabModel | undefined, cfp: number, cfn: number, prevalence: number): ComparisonValues {
-  // Use one experiment per row: lab test when available; original test otherwise.
+  // Use the current lab test; specialized fields are from the same snapshot.
   if (lab) {
     const saved = lab.test.metrics;
     const matrix = lab.test.confusion_matrix;
@@ -271,7 +272,7 @@ function comparisonValues(original: BinaryModel | undefined, lab: LabModel | und
 
 type FlightComparisonRow = {
   choice: FlightModelChoice;
-  source: "lab.json" | "report.json";
+  source: "lab.json";
   values: ComparisonValues;
   base: boolean;
   trainSource: string;
@@ -332,10 +333,10 @@ function ModelTable({ choices, originals, labReport, selectedName, cfp, cfn, uni
     let trainSource = "";
     if (!base) {
       if (comparisonFinite(time) && time >= 0) { values.train_sec = time; trainSource = "lab.json · train_seconds"; }
-      else if (comparisonFinite(originalTime) && originalTime >= 0) { values.train_sec = originalTime; trainSource = "report.json · train_seconds"; }
-      else if (comparisonFinite(spark) && spark >= 0) { values.train_sec = spark; trainSource = "report.json · этап Spark «Обучение»"; }
+      else if (comparisonFinite(originalTime) && originalTime >= 0) { values.train_sec = originalTime; trainSource = "lab.json · train_seconds"; }
+      else if (comparisonFinite(spark) && spark >= 0) { values.train_sec = spark; trainSource = "lab.json · этап Spark «Обучение»"; }
     }
-    return { choice, source: lab ? "lab.json" : "report.json", values, base, trainSource };
+    return { choice, source: "lab.json", values, base, trainSource };
   });
   const compare = (a: FlightComparisonRow, b: FlightComparisonRow) => {
     const x = a.values[sortKey], y = b.values[sortKey];
@@ -412,7 +413,7 @@ type FlightModelChoice = {
   labName?: string;
 };
 
-// Both reports contain real trained models. Merge exact names only; never
+// Both views contain models from the same loaded lab. Match exact names only; never
 // reuse an original model’s metrics for a different lab-only model.
 function flightModelChoices(models: BinaryModel[], labReport: LabReport | null): FlightModelChoice[] {
   const choices = new Map<string, FlightModelChoice>();
@@ -570,8 +571,9 @@ function flightTestModel(source: LabModel, best: string | null): BinaryModel | u
 
 /* ---------- страница ---------- */
 export default function FlightDelaysPage() {
-  const { report, error } = useReport<FlightsReport>(REPORT_SLUGS.flights);
   const lab = useScenarioLab();
+  const error = lab?.error;
+  const report = useMemo(() => lab?.report ? flightReportFromLab(lab.report) : null, [lab?.report]);
   const [modelIdx, setModelIdx] = useState<number | null>(null);
   const [thresholdSelection, setThresholdSelection] = useState<{ name: string; value: number | null } | null>(null);
   const [costs, setCosts] = useState<{ fp: number; fn: number } | null>(null);
@@ -618,8 +620,7 @@ export default function FlightDelaysPage() {
   const flightView = { allowedNames };
   const aviation = <AviationControlCenter raw={(report as FlightsReport & {event_explorer?:unknown}).event_explorer} expected={report.meta.n_test} modelName={selected.name} onModel={name=>{const choice=choices.find(c=>c.name===name);if(choice)selectChoice(choice)}} defaultFp={def.fp} defaultFn={def.fn} unit={unit}/>;
 
-  // Use the already existing lab components for models without report.json
-  // data. Do not invent a threshold sweep, a cost, or feature statistics.
+  // Use the existing lab components for candidates without specialized fields. Do not invent a threshold sweep, a cost, or feature statistics.
   if (labOnly && !adaptedModel) {
     return (
       <div className="space-y-6 min-w-0">
@@ -694,9 +695,9 @@ export default function FlightDelaysPage() {
         <Badge tone="info">{report.meta.n_features} признаков</Badge>
       </div>
 
-      <DatasetSplit sizes={adaptedModel?reportSplit(lab?.report):{train:report.meta.n_train,validation:report.meta.n_val,test:report.meta.n_test}} attribute={adaptedModel?"Классов":"Признаков"} value={adaptedModel?lab?.report?.classes.length:report.meta.n_features} source={adaptedModel?"lab.json":"report.json"}/>
+      <DatasetSplit sizes={adaptedModel?reportSplit(lab?.report):{train:report.meta.n_train,validation:report.meta.n_val,test:report.meta.n_test}} attribute={adaptedModel?"Классов":"Признаков"} value={adaptedModel?lab?.report?.classes.length:report.meta.n_features} source="lab.json"/>
       {selector}
-      {adaptedModel && <p className="text-xs text-slate-500">Метрики и сравнение моделей — тестовая выборка lab.json. EDA и Spark ниже — общие сведения из исходного report.json.</p>}
+      {adaptedModel && <p className="text-xs text-slate-500">Метрики и сравнение моделей — тестовая выборка lab.json. EDA и Spark ниже — общие сведения из исходного lab.json.</p>}
       {lab && !lab.report && (
         <p className="text-xs text-slate-500">
           {lab.error ? <>Дополнительные модели пока недоступны ({lab.error}). <button type="button" className="text-primary-500 underline" onClick={lab.reload}>Повторить</button></> : "Загрузка дополнительных моделей…"}

@@ -129,7 +129,7 @@ export function BrierScoreCard({
       <Card>
         <SectionTitle>Brier Score — качество вероятностей</SectionTitle>
         <p className="text-sm text-slate-500 mt-3">
-          В report.json нет поля <code>brier</code>. Перезапустите ноутбук 02_flight_delays_cost — он сохранит Brier Score и
+          В lab.json нет поля <code>brier</code>. Перезапустите ноутбук 02_flight_delays_cost — он сохранит Brier Score и
           диаграмму калибровки.
         </p>
       </Card>
@@ -172,7 +172,7 @@ export function BrierScoreCard({
               {!visibleCurves.length && <p className="text-[11px] text-slate-500 mt-1">Выберите хотя бы одну модель для сравнения.</p>}
             </>
           ) : (
-            <p className="text-sm text-slate-500 mt-6">В report.json нет данных калибровки.</p>
+            <p className="text-sm text-slate-500 mt-6">В lab.json нет данных калибровки.</p>
           )}
           {missingCalibration.length > 0 && <p className="text-[11px] text-slate-500 mt-2">Нет данных калибровки: {missingCalibration.join(", ")}.</p>}
         </div>
