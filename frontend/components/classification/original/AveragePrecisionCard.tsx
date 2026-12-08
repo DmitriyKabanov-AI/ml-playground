@@ -50,8 +50,8 @@ export function AveragePrecisionCard({
         ({(prevalence * 100).toFixed(1)}%), а не 0.5.
       </p>
 
-      <div className="grid lg:grid-cols-2 gap-6 mt-4 [&>*]:min-w-0">
-        <div className="space-y-6 min-w-0">
+      <div className="grid w-full grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-start gap-6 mt-4 [&>*]:w-full [&>*]:min-w-0">
+        <div className="space-y-6 w-full min-w-0">
           <div>
             <p className="text-xs text-slate-500 mb-1">
               Precision–Recall (ступенчатая, серая линия — prevalence {(prevalence * 100).toFixed(1)}%)<span data-chart-download-slot="" />
