@@ -1,4 +1,6 @@
 "use client";
+import { useState } from "react";
+import { useAppStore } from "@/lib/store";
 import {
   XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine,
   BarChart, Bar, Cell, LabelList,
@@ -15,14 +17,23 @@ import {
 } from "@/lib/data/binaryMetrics";
 
 type CalibrationPoint = { x: number; y: number; n: number };
-type CalibrationSeries = { name: string; legend: string; color: string; baseline: boolean; symbol: string; points: CalibrationPoint[] };
+type CalibrationSeries = { name: string; legend: string; color: string; points: CalibrationPoint[] };
 
 // Show observed values from actual nonempty bins, never interpolated probabilities.
 function nearestPoint(points: CalibrationPoint[], x: number) {
   return points.reduce((best, point) => Math.abs(point.x - x) < Math.abs(best.x - x) ? point : best, points[0]);
 }
 
-function calibrationOption(curves: CalibrationSeries[], selectedName: string): EChartsOption {
+// Escape report-provided labels before rendering the HTML tooltip.
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch] ?? ch));
+}
+
+function calibrationOption(curves: CalibrationSeries[], selectedName: string, dark: boolean): EChartsOption {
+  const surface = dark ? "#12131c" : "#ffffff";
+  const text = dark ? "#e2e8f0" : "#1e293b";
+  const muted = dark ? "#94a3b8" : "#64748b";
+  const border = dark ? "#303342" : "#e2e8f0";
   return {
     ...base,
     grid: { left: 10, right: 18, top: 26, bottom: 55, containLabel: true },
@@ -31,21 +42,34 @@ function calibrationOption(curves: CalibrationSeries[], selectedName: string): E
       axisPointer: { show: true, snap: true, label: { show: false } } },
     yAxis: { ...axis, type: "value", min: 0, max: 1, name: "Фактически", nameGap: 12, axisPointer: { show: false } },
     tooltip: {
-      trigger: "axis", triggerOn: "mousemove|click", confine: true, renderMode: "richText", transitionDuration: 0,
+      trigger: "axis", triggerOn: "mousemove|click", confine: true, renderMode: "html", transitionDuration: 0,
+      backgroundColor: surface, borderColor: border, borderWidth: 1, padding: 10,
+      textStyle: { color: text, fontSize: 11, fontFamily: "Inter, system-ui, sans-serif" },
+      extraCssText: `border-radius:12px;box-shadow:0 12px 30px ${dark ? "rgba(0,0,0,.4)" : "rgba(15,23,42,.14)"};white-space:normal;`,
       axisPointer: { axis: "x", type: "line", snap: true, label: { show: false }, lineStyle: { color: "#818cf8", type: "dashed", width: 1 } },
       formatter: (params: unknown) => {
         const p = (Array.isArray(params) ? params[0] : params) as { axisValue?: number | string; value?: unknown } | undefined;
         const x = Number(p?.axisValue ?? (Array.isArray(p?.value) ? p.value[0] : NaN));
         if (!Number.isFinite(x)) return "";
         const pct = (v: number) => (v * 100).toFixed(2) + "%";
-        return [
-          `Вероятность по оси: ${pct(x)}`,
-          "Ближайшие непустые интервалы каждой модели",
-          ...curves.map(c => {
+        if (!curves.length) return "";
+        return `<div style="font:11px/1.45 Inter,system-ui,sans-serif;width:230px;max-width:100%;color:${text}">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <span style="color:${muted};font-size:10px">Вероятность по оси</span>
+            <b style="font-size:14px;font-variant-numeric:tabular-nums">${pct(x)}</b>
+          </div>
+          <div style="margin:4px 0 8px;font-size:10px;color:${muted}">Ближайшие непустые интервалы · test</div>
+          ${curves.map(c => {
             const point = nearestPoint(c.points, x);
-            return `${c.legend}\nПредсказано: ${pct(point.x)} · Фактически: ${pct(point.y)}`;
-          }),
-        ].join("\n");
+            return `<div style="border-top:1px solid ${border};padding:7px 0 3px">
+              <div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;font-weight:600;overflow-wrap:anywhere"><span style="width:8px;height:8px;border-radius:50%;background:${c.color};flex-shrink:0"></span>${escapeHtml(c.legend)}</div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-variant-numeric:tabular-nums">
+                <div><div style="font-size:10px;color:${muted}">Предсказано</div><b>${pct(point.x)}</b></div>
+                <div><div style="font-size:10px;color:${muted}">Фактически</div><b style="color:${dark ? "#a5b4fc" : "#4f46e5"}">${pct(point.y)}</b></div>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>`;
       },
     },
     series: [
@@ -53,7 +77,7 @@ function calibrationOption(curves: CalibrationSeries[], selectedName: string): E
         tooltip: { show: false }, lineStyle: { color: "#94a3b8", type: "dashed", width: 1.4 }, itemStyle: { color: "#94a3b8" } },
       ...curves.map(c => ({
         type: "line" as const, name: c.legend, data: c.points.map(p => [p.x, p.y]), showSymbol: true,
-        symbol: c.symbol, symbolSize: c.baseline ? 9 : 5, clip: false, connectNulls: false, smooth: false,
+        symbol: "circle", symbolSize: 5, clip: false, connectNulls: false, smooth: false,
         lineStyle: { color: c.color, width: c.name === selectedName ? 2.8 : 1.8 }, itemStyle: { color: c.color },
         z: c.name === selectedName ? 4 : 3,
       })),
@@ -63,11 +87,13 @@ function calibrationOption(curves: CalibrationSeries[], selectedName: string): E
 
 /**
  * Brier Score = средний квадрат ошибки вероятности (p − y)²; ниже — лучше.
- * Слева — диаграммы калибровки всех моделей, справа — Brier против ориентира p(1−p).
+ * Слева — диаграммы калибровки обученных моделей, справа — Brier против ориентира p(1−p).
  */
 export function BrierScoreCard({
   models, selectedName, prevalence,
 }: { models: BinaryModel[]; selectedName: string; prevalence: number }) {
+  const theme = useAppStore(s => s.theme);
+  const [hiddenModels, setHiddenModels] = useState<string[]>([]);
   const trained = models.filter((m) => !m.is_baseline);
   const ref = brierNoSkill(prevalence);
 
@@ -85,20 +111,18 @@ export function BrierScoreCard({
   const sel = models.find((m) => m.name === selectedName);
   const selBrier = sel ? getBrier(sel) : NaN;
   const bss = brierSkill(selBrier, prevalence);
-  const baselines = models.filter(m => m.is_baseline);
-  const curves: CalibrationSeries[] = models.flatMap(m => {
+  const curves: CalibrationSeries[] = trained.flatMap(m => {
     const cal = getCalibration(m);
     if (!cal) return [];
     const points = cal.mean_pred.map((x, i) => ({ x, y: cal.obs_rate[i], n: cal.n[i] }))
       .filter(p => finite(p.x) && finite(p.y) && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 && finite(p.n) && p.n > 0)
       .sort((a, b) => a.x - b.x);
     if (!points.length) return [];
-    const baselineIndex = baselines.findIndex(b => b.name === m.name);
-    return [{ name: m.name, legend: shortName(m.name), baseline: Boolean(m.is_baseline),
-      color: m.is_baseline ? ["#94a3b8", "#e879f9"][baselineIndex % 2] : PALETTE[Math.max(0, trained.findIndex(t => t.name === m.name)) % PALETTE.length],
-      symbol: m.is_baseline ? (baselineIndex % 2 === 0 ? "diamond" : "triangle") : "circle", points }];
+    return [{ name: m.name, legend: shortName(m.name),
+      color: PALETTE[Math.max(0, trained.findIndex(t => t.name === m.name)) % PALETTE.length], points }];
   });
-  const missingCalibration = models.filter(m => !curves.some(c => c.name === m.name)).map(m => m.name);
+  const visibleCurves = curves.filter(c => !hiddenModels.includes(c.name));
+  const missingCalibration = trained.filter(m => !curves.some(c => c.name === m.name)).map(m => m.name);
 
   if (!bars.length) {
     return (
@@ -124,10 +148,29 @@ export function BrierScoreCard({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-4">
         <div className="min-w-0 w-full">
           <p className="text-xs text-slate-500 mb-1">
-            Калибровка · все модели (пунктир — идеальная калибровка)<span data-chart-download-slot="" />
+            Калибровка · обученные модели (пунктир — идеальная калибровка)<span data-chart-download-slot="" />
           </p>
           {curves.length ? (
-            <LazyPlot height={300} render={() => <EChart height={300} option={calibrationOption(curves, selectedName)} label="Калибровка всех моделей на test" />} />
+            <>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Модели диаграммы калибровки">
+                {curves.map(c => {
+                  const active = !hiddenModels.includes(c.name);
+                  return <button key={c.name} type="button" aria-pressed={active}
+                    title={`${active ? "Скрыть" : "Показать"} ${c.name}`}
+                    onClick={() => setHiddenModels(prev => prev.includes(c.name) ? prev.filter(name => name !== c.name) : [...prev, c.name])}
+                    className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500 ${active ? "border-primary-500/40 bg-primary-500/10 text-slate-800 dark:text-slate-100" : "border-border text-slate-500 hover:bg-slate-500/10"}`}>
+                    <span className={`h-2 w-2 shrink-0 rounded-full ${active ? "" : "opacity-40"}`} style={{ backgroundColor: c.color }} aria-hidden="true" />
+                    {c.legend}
+                  </button>;
+                })}
+                <button type="button" onClick={() => setHiddenModels([])} disabled={visibleCurves.length === curves.length}
+                  className="rounded-lg px-2 py-1.5 text-[11px] text-primary-500 hover:bg-primary-500/10 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">Все</button>
+                <button type="button" onClick={() => setHiddenModels(curves.map(c => c.name))} disabled={!visibleCurves.length}
+                  className="rounded-lg px-2 py-1.5 text-[11px] text-slate-500 hover:bg-slate-500/10 disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary-500">Скрыть все</button>
+              </div>
+              <LazyPlot height={300} render={() => <EChart height={300} option={calibrationOption(visibleCurves, selectedName, theme === "dark")} label="Калибровка выбранных моделей на test" />} />
+              {!visibleCurves.length && <p className="text-[11px] text-slate-500 mt-1">Выберите хотя бы одну модель для сравнения.</p>}
+            </>
           ) : (
             <p className="text-sm text-slate-500 mt-6">В report.json нет данных калибровки.</p>
           )}
@@ -187,7 +230,7 @@ export function BrierScoreCard({
             .{" "}
           </>
         ) : null}
-        Калибровка строится по 10 равным интервалам score на тестовой выборке; константные baseline отображаются отдельными точками. При наведении в любой части поля графика показаны предсказанная и фактическая доли задержек ближайших непустых интервалов каждой модели (без интерполяции).
+        Калибровка строится по 10 равным интервалам score на тестовой выборке. Выбирайте обученные модели над графиком; baseline оставлены только в сравнении Brier. При наведении в любой части поля графика показаны предсказанная и фактическая доли задержек ближайших непустых интервалов включённых моделей (без интерполяции).
       </p>
     </Card>
   );
