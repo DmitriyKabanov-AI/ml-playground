@@ -3,6 +3,7 @@ import {
   ScatterChart, Scatter, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend, ReferenceLine,
   BarChart, Bar, Cell, LabelList,
 } from "@/components/classification/charts/ScenarioCharts";
+import FlightPRExplorer from "../../flights/FlightPRExplorer";
 import { Card } from "@/components/ui/Card";
 import { SectionTitle, PALETTE } from "@/components/classification/original/reportUi";
 import { BinaryModel } from "@/lib/data/reports";
@@ -15,8 +16,8 @@ const invisibleDot = () => <g />;
  * и столбики AP всех моделей с линией «ничего не знающего» предиктора (AP = prevalence).
  */
 export function AveragePrecisionCard({
-  models, selectedName, prevalence,
-}: { models: BinaryModel[]; selectedName: string; prevalence: number }) {
+  models, selectedName, prevalence, eventExplorer, expectedTest,
+}: { models: BinaryModel[]; selectedName: string; prevalence: number; eventExplorer?: unknown; expectedTest?: number }) {
   const trained = models.filter((m) => !m.is_baseline);
 
   const series = trained.map((m, i) => ({
@@ -49,71 +50,74 @@ export function AveragePrecisionCard({
         ({(prevalence * 100).toFixed(1)}%), а не 0.5.
       </p>
 
-      <div className="grid lg:grid-cols-2 gap-6 mt-4">
-        <div>
-          <p className="text-xs text-slate-500 mb-1">
-            Precision–Recall (ступенчатая, серая линия — prevalence {(prevalence * 100).toFixed(1)}%)<span data-chart-download-slot="" />
-          </p>
-          <ResponsiveContainer width="100%" height={300}>
-            <ScatterChart margin={{ left: 0, right: 12, top: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis type="number" dataKey="x" domain={[0, 1]} tick={{ fontSize: 11 }}
-                     label={{ value: "recall", position: "insideBottomRight", fontSize: 10, offset: -2 }} />
-              <YAxis type="number" dataKey="y" domain={[0, 1]} tick={{ fontSize: 11 }} width={34} />
-              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12 }} formatter={(v: number) => Number(v).toFixed(3)} />
-              <Legend wrapperStyle={{ fontSize: 10 }} />
-              <ReferenceLine y={prevalence} stroke="#94a3b8" strokeDasharray="4 4" />
-              {series.map((s) => (
-                <Scatter
-                  key={s.name}
-                  name={s.name}
-                  data={s.data}
-                  line={{ stroke: s.color, strokeWidth: s.selected ? 3.5 : 1.5, strokeOpacity: s.selected ? 1 : 0.6 }}
-                  shape={invisibleDot}
-                  legendType="line"
-                  fill={s.color}
-                  isAnimationActive={false}
-                />
-              ))}
-            </ScatterChart>
-          </ResponsiveContainer>
-        </div>
-
-        <div>
-          <p className="text-xs text-slate-500 mb-1">
-            AP по моделям (пунктир — baseline без модели, AP = prevalence)<span data-chart-download-slot="" />
-          </p>
-          <ResponsiveContainer width="100%" height={300}>
-            <BarChart data={bars} margin={{ left: 0, right: 8, top: 18 }}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
-              <YAxis
-                domain={[0, (max: number) => Math.min(1, Math.ceil(max * 1.2 * 20) / 20)]}
-                tick={{ fontSize: 11 }}
-                width={34}
-              />
-              <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12 }} formatter={(v: number) => Number(v).toFixed(4)} />
-              <ReferenceLine y={prevalence} stroke="#94a3b8" strokeDasharray="4 4" />
-              <Bar dataKey="ap" name="AP" radius={[6, 6, 0, 0]}>
-                {bars.map((b) => (
-                  <Cell
-                    key={b.name}
-                    fill={b.baseline ? "#94a3b8" : b.color}
-                    fillOpacity={b.selected ? 1 : 0.55}
-                    stroke={b.selected ? "#6366f1" : "none"}
-                    strokeWidth={b.selected ? 2 : 0}
+      <div className="grid lg:grid-cols-2 gap-6 mt-4 [&>*]:min-w-0">
+        <div className="space-y-6 min-w-0">
+          <div>
+            <p className="text-xs text-slate-500 mb-1">
+              Precision–Recall (ступенчатая, серая линия — prevalence {(prevalence * 100).toFixed(1)}%)<span data-chart-download-slot="" />
+            </p>
+            <ResponsiveContainer width="100%" height={300}>
+              <ScatterChart margin={{ left: 0, right: 12, top: 8 }}>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                <XAxis type="number" dataKey="x" domain={[0, 1]} tick={{ fontSize: 11 }}
+                       label={{ value: "recall", position: "insideBottomRight", fontSize: 10, offset: -2 }} />
+                <YAxis type="number" dataKey="y" domain={[0, 1]} tick={{ fontSize: 11 }} width={34} />
+                <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12 }} formatter={(v: number) => Number(v).toFixed(3)} />
+                <Legend wrapperStyle={{ fontSize: 10 }} />
+                <ReferenceLine y={prevalence} stroke="#94a3b8" strokeDasharray="4 4" />
+                {series.map((s) => (
+                  <Scatter
+                    key={s.name}
+                    name={s.name}
+                    data={s.data}
+                    line={{ stroke: s.color, strokeWidth: s.selected ? 3.5 : 1.5, strokeOpacity: s.selected ? 1 : 0.6 }}
+                    shape={invisibleDot}
+                    legendType="line"
+                    fill={s.color}
+                    isAnimationActive={false}
                   />
                 ))}
-                <LabelList
-                  dataKey="ap"
-                  position="top"
-                  fontSize={10}
-                  formatter={(v: number) => (finite(v) ? v.toFixed(3) : "")}
+              </ScatterChart>
+            </ResponsiveContainer>
+          </div>
+
+          <div>
+            <p className="text-xs text-slate-500 mb-1">
+              AP по моделям (пунктир — baseline без модели, AP = prevalence)<span data-chart-download-slot="" />
+            </p>
+            <ResponsiveContainer width="100%" height={300}>
+              <BarChart data={bars} margin={{ left: 0, right: 8, top: 18 }}>
+                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                <XAxis dataKey="name" tick={{ fontSize: 10 }} interval={0} />
+                <YAxis
+                  domain={[0, (max: number) => Math.min(1, Math.ceil(max * 1.2 * 20) / 20)]}
+                  tick={{ fontSize: 11 }}
+                  width={34}
                 />
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+                <Tooltip contentStyle={{ fontSize: 12, borderRadius: 12 }} formatter={(v: number) => Number(v).toFixed(4)} />
+                <ReferenceLine y={prevalence} stroke="#94a3b8" strokeDasharray="4 4" />
+                <Bar dataKey="ap" name="AP" radius={[6, 6, 0, 0]}>
+                  {bars.map((b) => (
+                    <Cell
+                      key={b.name}
+                      fill={b.baseline ? "#94a3b8" : b.color}
+                      fillOpacity={b.selected ? 1 : 0.55}
+                      stroke={b.selected ? "#6366f1" : "none"}
+                      strokeWidth={b.selected ? 2 : 0}
+                    />
+                  ))}
+                  <LabelList
+                    dataKey="ap"
+                    position="top"
+                    fontSize={10}
+                    formatter={(v: number) => (finite(v) ? v.toFixed(3) : "")}
+                  />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
+        <FlightPRExplorer raw={eventExplorer} expected={expectedTest ?? 0} modelName={selectedName}/>
       </div>
 
       <p className="text-[11px] text-slate-500 mt-3">

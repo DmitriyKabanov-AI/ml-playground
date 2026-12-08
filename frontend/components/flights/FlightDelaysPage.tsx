@@ -735,7 +735,7 @@ export default function FlightDelaysPage() {
         posLabel="задержка" negLabel="вовремя" tunedLabel={adaptedModel ? "Сохранённый порог" : "Оптимум на валидации"}
       />
 
-      <AveragePrecisionCard models={models} selectedName={model.name} prevalence={prevalence} />
+      <AveragePrecisionCard models={models} selectedName={model.name} prevalence={prevalence} eventExplorer={adaptedModel ? undefined : (report as FlightsReport & {event_explorer?:unknown}).event_explorer} expectedTest={report.meta.n_test} />
 
       <BrierScoreCard models={models} selectedName={model.name} prevalence={prevalence} />
 
