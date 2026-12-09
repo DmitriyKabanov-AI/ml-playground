@@ -16,7 +16,7 @@ const mercY=(lat:number)=>{const a=Math.max(-85.05112878,Math.min(85.05112878,la
 export default function FlightUniverseMap({data,scores,ids,playing,minute,k,mode,selected,focusSelection,onPick,onAirport,onReset}:{data:Events;scores:Score;ids:Uint32Array;playing:boolean;minute:number;k:number;mode:ColorMode;selected:number|null;focusSelection:boolean;onPick:(i:number)=>void;onAirport:(i:number)=>void;onReset:()=>void}){
  const canvas=useRef<HTMLCanvasElement>(null),camera=useRef<Camera>({zoom:1,x:0,y:0,wide:false}),frame=useRef(0),drag=useRef<{x:number;y:number;moved:boolean}|null>(null),hits=useRef<{x:number;y:number;id:number;airport?:boolean}[]>([]);
  const tiles=useRef(new Map<string,Tile>());
- const [layer,setLayer]=useState<"replay"|"routes"|"airports">("routes"),[zoom,setZoom]=useState(4);
+ const [layer,setLayer]=useState<"replay"|"routes"|"airports">("replay"),[zoom,setZoom]=useState(4);
  const effectiveLayer=layer;
  const visibleIds=useMemo(()=>focusSelection&&selected!==null?Uint32Array.of(selected):ids,[ids,focusSelection,selected]);
  useEffect(()=>{if(playing)setLayer("replay")},[playing]);
