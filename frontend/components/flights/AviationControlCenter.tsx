@@ -25,7 +25,9 @@ function FlightLab({data,model,scores}:{data:Events;model:ExplorerModel;scores:S
  const selected=useMemo(()=>picked!==null&&base.ids.includes(picked)?picked:base.ids[0]??null,[picked,base.ids]);
  const pos=useMemo(()=>selected===null?-1:base.ids.indexOf(selected),[selected,base.ids]),choose=(i:number,seek=false)=>{setPicked(i);if(seek)setMinute(dayMinute(r[i*w],year)+r[i*w+1])};
  const step=(d:number)=>{if(!base.ids.length)return;choose(base.ids[(Math.max(0,pos)+d+base.ids.length)%base.ids.length],true)};
- useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setMinute(t=>{const next=t+Number(speed)/10;return next>endMinute?startMinute:next}),100);return()=>window.clearInterval(id)},[playing,speed,startMinute,endMinute]);
+ const selectedArrivalMinute=picked!==null&&base.ids.includes(picked)?dayMinute(r[picked*w],year)+r[picked*w+1]+Math.max(0,r[picked*w+3]):null;
+ useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setMinute(t=>{const next=t+Number(speed)/10;return selectedArrivalMinute!==null?(t>=selectedArrivalMinute?t:Math.min(next,selectedArrivalMinute)):next>endMinute?startMinute:next}),100);return()=>window.clearInterval(id)},[playing,speed,startMinute,endMinute,selectedArrivalMinute]);
+ useEffect(()=>{if(playing&&selectedArrivalMinute!==null&&minute>=selectedArrivalMinute)setPlaying(false)},[playing,minute,selectedArrivalMinute]);
  const aName=(i:number)=>aps[i]?.code??"н/д",aFull=(i:number)=>aps[i]?`${aps[i].code} · ${aps[i].name}`:"Н/д",o=selected===null?-1:selected*w,board=o>=0?r[o+10]:-1,chain=board>=0?index.boards.get(board)??[]:[],chainPos=selected===null?-1:chain.indexOf(selected),chainStart=Math.max(0,chainPos-5),chainRows=chain.slice(chainStart,chainStart+11);
  const airportOptions=[{value:"-1",label:"Все аэропорты"},...aps.flatMap((a,i)=>a.lat!=null&&a.lon!=null?[{value:String(i),label:`${a.code} · ${a.city||a.name}`}]:[])];
  const airlineOptions=[{value:"-1",label:"Все перевозчики"},...airlines.map((a,i)=>({value:String(i),label:`${a.code} · ${a.name}`}))];
