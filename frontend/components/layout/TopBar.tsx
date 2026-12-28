@@ -4,7 +4,7 @@ import { Download, Search } from "lucide-react";
 import { useState } from "react";
 import { usePathname } from "next/navigation";
 
-const classificationRoutes = new Set(["/classification", "/flight-delays", "/network-intrusion", "/iris", "/accident-severity", "/arxiv", "/yelp-reviews", "/hierarchical", "/fuzzy"]);
+const classificationRoutes = new Set(["/classification", "/flight-delays", "/iris", "/accident-severity", "/arxiv", "/yelp-reviews", "/hierarchical"]);
 const downloadClass = "flex items-center gap-2 text-sm px-3 py-2 rounded-xl glass transition-shadow hover:shadow-[0_0_24px_rgba(99,102,241,0.3)]";
 
 export function TopBar() {

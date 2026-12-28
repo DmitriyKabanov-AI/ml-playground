@@ -4,12 +4,10 @@ import { Card } from "@/components/ui/Card";
 import {
   Sprout,
   PlaneTakeoff,
-  ShieldAlert,
   TrafficCone,
   BookOpen,
   Star,
   GitBranch,
-  BrainCircuit,
   Building2,
   Gem,
   ShoppingCart,
@@ -23,12 +21,10 @@ import {
 const CLASSIFICATION_TASKS = [
   { href: "/classification?tab=flights", title: "Flight Delays · 5.8 млн", desc: "Бинарная классификация · задержки рейсов", icon: PlaneTakeoff, accent: "from-sky-500 to-indigo-500" },
   { href: "/classification?tab=iris", title: "Iris · 150 шт", desc: "Многоклассовая классификация · 3 вида ирисов", icon: Sprout, accent: "from-emerald-500 to-teal-500" },
-  { href: "/classification?tab=intrusion", title: "Network Intrusion · 2.8 млн", desc: "Бинарная классификация · редкие сетевые атаки", icon: ShieldAlert, accent: "from-rose-500 to-pink-500" },
   { href: "/classification?tab=accidents", title: "US Accidents · 7.7 млн", desc: "Многоклассовая классификация · дисбаланс классов", icon: TrafficCone, accent: "from-amber-500 to-orange-500" },
   { href: "/classification?tab=arxiv", title: "arXiv · миллионы статей", desc: "Многометочная классификация · Spark NLP", icon: BookOpen, accent: "from-indigo-500 to-violet-500" },
   { href: "/classification?tab=yelp", title: "Yelp Reviews · 6.99 млн", desc: "Порядковая классификация · Spark NLP", icon: Star, accent: "from-amber-500 to-rose-500" },
   { href: "/classification?tab=hierarchical", title: "Amazon Taxonomy · ~1.6 млн", desc: "Иерархическая классификация · Spark ML", icon: GitBranch, accent: "from-fuchsia-500 to-violet-500" },
-  { href: "/classification?tab=fuzzy", title: "HIGGS · 11 млн", desc: "Нечёткая классификация · степени принадлежности", icon: BrainCircuit, accent: "from-cyan-500 to-blue-500" },
 ];
 
 const REGRESSION_TASKS = [
@@ -74,7 +70,7 @@ export default function HomePage() {
       <section>
         <div className="mb-4">
           <h2 className="text-xs font-semibold uppercase tracking-widest text-slate-500">Классификация</h2>
-          <p className="text-sm text-slate-500 mt-1">8 датасетов · бинарная, многоклассовая, multilabel, ordinal, hierarchical и fuzzy-классификация</p>
+          <p className="text-sm text-slate-500 mt-1">6 датасетов · бинарная, многоклассовая, multilabel, ordinal и hierarchical-классификация</p>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {CLASSIFICATION_TASKS.map((t) => (

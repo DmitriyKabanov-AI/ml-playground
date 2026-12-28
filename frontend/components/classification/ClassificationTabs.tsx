@@ -3,27 +3,22 @@ import { useEffect, useState } from "react";
 import {
   Sprout,
   PlaneTakeoff,
-  ShieldAlert,
   TrafficCone,
   BookOpen,
   Star,
   GitBranch,
-  BrainCircuit,
 } from "lucide-react";
 import { ScenarioShell } from "@/components/classification/ScenarioShell";
 import { cn } from "@/lib/utils";
 
 import IrisPage from "@/app/iris/page";
 import FlightDelaysPage from "@/app/flight-delays/page";
-import NetworkIntrusionPage from "@/app/network-intrusion/page";
 import AccidentSeverityPage from "@/app/accident-severity/page";
 import HierarchicalPage from "@/components/classification/HierarchicalPage";
-import FuzzyPage from "@/components/classification/FuzzyPage";
 
 const TABS = [
   // Бинарная классификация
   { id: "flights", label: "Flight Delays · 5.8 млн", sub: "Бинарная · прогноз задержки рейса", icon: PlaneTakeoff },
-  { id: "intrusion", label: "Network Intrusion · 2.8 млн", sub: "Бинарная · редкие атаки, сильный дисбаланс", icon: ShieldAlert },
 
   // Многоклассовая классификация
   { id: "iris", label: "Iris · 150 шт", sub: "Многоклассовая · 3 вида ирисов", icon: Sprout },
@@ -34,8 +29,6 @@ const TABS = [
   { id: "yelp", label: "Yelp Reviews · 6.99 млн", sub: "Порядковая · рейтинг 1–5 звёзд", icon: Star },
   { id: "hierarchical", label: "Amazon Taxonomy · ~1.6 млн", sub: "Иерархическая · дерево категорий", icon: GitBranch },
 
-  // Дополнительный тип
-  { id: "fuzzy", label: "HIGGS · 11 млн", sub: "Нечёткая · степень принадлежности", icon: BrainCircuit },
 ] as const;
 
 type TabId = typeof TABS[number]["id"];
@@ -45,10 +38,10 @@ const ALLOWED: TabId[] = TABS.map((t) => t.id);
 const LEGACY: Record<string, TabId> = {
   "bc-fp": "flights",
   "flight-delay": "flights",
-  "taxi-payment": "intrusion",
+  "taxi-payment": "flights",
   "cover-type": "accidents",
   "bc-fn": "flights",
-  fraud: "intrusion",
+  fraud: "flights",
   digits: "accidents",
 };
 
@@ -57,7 +50,7 @@ export function ClassificationTabs() {
   // Flight Delays по умолчанию до определения вкладки из URL.
   const [active, setActive] = useState<TabId | null>(null);
 
-  // Синхронизация с URL: ?tab=iris|flights|intrusion|accidents
+  // Синхронизация с URL: ?tab=iris|flights|accidents
   useEffect(() => {
     const raw = new URLSearchParams(window.location.search).get("tab");
     const p = raw && (ALLOWED as string[]).includes(raw)
@@ -73,17 +66,17 @@ export function ClassificationTabs() {
       <div>
         <h1 className="text-3xl font-black">Классификация</h1>
         <p className="text-slate-500 mt-2">
-          Восемь задач из{" "}
+          Шесть задач из{" "}
           <code className="px-1.5 py-0.5 rounded bg-slate-500/10">
             artifacts/classification/
           </code>
-          {" "}· семь Spark-сценариев · расширенные метрики, модели и графики
+          {" "}· пять Spark-сценариев · расширенные метрики, модели и графики
         </p>
       </div>
 
       <section
         aria-label="Раздел классификации"
-        className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4"
+        className="grid w-full grid-cols-2 gap-2 sm:grid-cols-3"
       >
         {TABS.map((t) => {
           const Icon = t.icon;
@@ -142,12 +135,10 @@ export function ClassificationTabs() {
       <div key={active}>
         {active === "iris" && <IrisPage />}
         {active === "flights" && <FlightDelaysPage />}
-        {active === "intrusion" && <NetworkIntrusionPage />}
         {active === "accidents" && <AccidentSeverityPage />}
         {active === "arxiv" && <ScenarioShell task="arxiv_multilabel" heading="arXiv · multilabel" />}
         {active === "yelp" && <ScenarioShell task="yelp_reviews" heading="Yelp Reviews · ordinal" />}
         {active === "hierarchical" && <HierarchicalPage />}
-        {active === "fuzzy" && <FuzzyPage />}
       </div>
     </div>
   );
