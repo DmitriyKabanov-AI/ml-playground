@@ -1,3 +1,8 @@
+x-spark-build: &spark-build
+  context: .
+  dockerfile: Dockerfile
+  target: spark
+
 services:
   # ---------- PostgreSQL ----------
   db:
@@ -90,8 +95,7 @@ services:
       - "8004:8000"
     env_file: .env
     volumes:
-      - ./models:/app/models:ro
-      - ./artifacts:/app/artifacts:ro
+      - ./models/artifacts:/app/models/artifacts:ro
     depends_on:
       db:
         condition: service_healthy
@@ -123,7 +127,10 @@ services:
     ports:
       - "4173:80"
     volumes:
-      - ./artifacts:/usr/share/nginx/html/artifacts:ro
+      - ./models/artifacts:/usr/share/nginx/html/artifacts:ro
+    # Веса моделей нужны API и Spark. Для nginx скрываем каталог пустым томом.
+    tmpfs:
+      - /usr/share/nginx/html/artifacts/weights:ro,noexec,nosuid,size=64k
     depends_on:
       - api
     healthcheck:
@@ -146,13 +153,9 @@ services:
   # Master UI:  :8085   (8080 занят airflow-webserver)
   # Master RPC: :7077   (внутренний для воркеров)
   #
-  # Собран из ./spark/Dockerfile — содержит ML-пакеты (torch CPU,
-  # xgboost, statsmodels, sklearn, prophet), чтобы executor имел
-  # те же версии, что и driver, и notebook мог включить distributed.
+  # Все три сервиса используют стадию spark корневого Dockerfile.
   spark-master:
-    build:
-      context: ./spark
-      dockerfile: Dockerfile
+    build: *spark-build
     image: spark-custom:latest
     container_name: spark-master
     restart: unless-stopped
@@ -173,9 +176,7 @@ services:
       - "8085:8085"
       - "7077:7077"
     volumes:
-      - ./spark-apps:/opt/spark/apps:ro
-      - ./artifacts:/opt/spark/artifacts
-      - ./models:/app/models
+      - ./models/artifacts:/app/models/artifacts
       - ./data:/opt/spark/data
       - ./spark-state/ivy:/opt/spark/.ivy2
       - ./spark-state/events:/opt/spark/events
@@ -192,9 +193,7 @@ services:
   # ---------- Spark: worker ----------
   # Worker UI: :8086   (8081 занят cadvisor)
   spark-worker:
-    build:
-      context: ./spark
-      dockerfile: Dockerfile
+    build: *spark-build
     image: spark-custom:latest
     container_name: spark-worker
     restart: unless-stopped
@@ -217,9 +216,7 @@ services:
     ports:
       - "8086:8086"
     volumes:
-      - ./spark-apps:/opt/spark/apps:ro
-      - ./artifacts:/opt/spark/artifacts
-      - ./models:/app/models
+      - ./models/artifacts:/app/models/artifacts
       - ./data:/opt/spark/data
       - ./spark-state/work:/opt/spark/work
       - ./spark-state/ivy:/opt/spark/.ivy2
@@ -238,9 +235,7 @@ services:
   # ---------- Spark: history server ----------
   # History UI: :18080
   spark-history:
-    build:
-      context: ./spark
-      dockerfile: Dockerfile
+    build: *spark-build
     image: spark-custom:latest
     container_name: spark-history
     restart: unless-stopped
@@ -272,5 +267,3 @@ services:
 volumes:
   jupyter-data:
   pg-data:
-  spark-data:
-  # spark-ivy / spark-work / spark-events заменены на bind-mount в ./spark-state/

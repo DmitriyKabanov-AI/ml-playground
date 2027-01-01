@@ -6,10 +6,8 @@ config/
 
 # Large runtime data: mounted into containers through volumes.
 data/
-artifacts/
 models/
 spark-state/
-notebooks/
 
 # Dataset download/cache directories (including nested locations).
 **/spark_cache/
@@ -19,7 +17,6 @@ notebooks/
 
 # Local trash, tests and generated state.
 .Trash-0/
-tets/
 tests/
 **/.ipynb_checkpoints/
 

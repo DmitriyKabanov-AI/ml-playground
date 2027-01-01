@@ -1,5 +1,5 @@
 # =====================================================================
-#  Один Dockerfile: Jupyter (ML) + FastAPI (api) + Фронт (web)
+#  Один Dockerfile: Jupyter (ml), FastAPI (api), Spark (spark), Next.js (web)
 #  Стадия выбирается через `target:` в docker-compose.yml
 # =====================================================================
 
@@ -37,27 +37,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV PATH="${JAVA_HOME}/bin:${PATH}"
 
-ENV PYSPARK_PYTHON=/usr/bin/python3
-ENV PYSPARK_DRIVER_PYTHON=/usr/bin/python3
+# В образах python и apache/spark пути к интерпретатору разные.
+ENV PYSPARK_PYTHON=python3 \
+    PYSPARK_DRIVER_PYTHON=/usr/local/bin/python3
 
 WORKDIR /app
 
-# 1) Основные зависимости из requirements.txt
 COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install -r requirements.txt
-
-# 2) xgboost без nvidia-зависимостей
-RUN pip install --no-cache-dir --no-deps "xgboost>=2.0"
-
-# 3) catboost без nvidia-зависимостей
-RUN pip install --no-cache-dir --no-deps "catboost>=1.2"
-
-# 4) torch — CPU-сборка (+cpu)
-RUN pip install --no-cache-dir \
-        --extra-index-url https://download.pytorch.org/whl/cpu \
-        --force-reinstall --no-deps \
-        "torch==2.14.1+cpu"
+COPY spark/install_dependencies.py /tmp/install_dependencies.py
+RUN python /tmp/install_dependencies.py ml requirements.txt
 
 # Код проекта и данные подключаются к Jupyter через volume .:/app.
 # Не копируем весь репозиторий в образ: это исключает датасеты и кэши из слоя сборки.
@@ -93,13 +81,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install -r requirements.txt && \
-    pip install --no-cache-dir --no-deps "xgboost>=2.0" && \
-    pip install --no-cache-dir --no-deps "catboost>=1.2"
+COPY spark/install_dependencies.py /tmp/install_dependencies.py
+RUN python /tmp/install_dependencies.py api requirements.txt
 
 COPY scripts/ ./scripts/
-RUN touch scripts/__init__.py
 
 EXPOSE 8000
 
@@ -107,7 +92,28 @@ CMD ["python", "/app/scripts/run_api.py"]
 
 
 # ---------------------------------------------------------------------
-#  STAGE 3: сборка фронта (Next.js static export → out/)
+#  STAGE 3: общий образ Spark Master, Worker и History Server
+# ---------------------------------------------------------------------
+FROM apache/spark:3.5.3-scala2.12-java17-python3-ubuntu AS spark
+
+USER root
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        python3-pip \
+        python3-dev \
+        build-essential \
+        libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt spark/install_dependencies.py /tmp/
+RUN python3 /tmp/install_dependencies.py spark /tmp/requirements.txt
+
+USER spark
+
+# ---------------------------------------------------------------------
+#  STAGE 4: сборка фронта (Next.js static export → out/)
 # ---------------------------------------------------------------------
 FROM node:20-alpine AS web-build
 
@@ -127,7 +133,7 @@ RUN npm run build
 
 
 # ---------------------------------------------------------------------
-#  STAGE 4: раздача статики через nginx
+#  STAGE 5: раздача статики через nginx
 # ---------------------------------------------------------------------
 FROM nginx:alpine AS web
 

@@ -4,7 +4,7 @@
 
 Проект объединяет задачи классификации, регрессии и прогнозирования. Основной рабочий формат — Jupyter Notebook; вычислительная среда разворачивается через Docker Compose. Шесть задач классификации охватывают табличные, текстовые и географические данные. Веб-интерфейс на React позволяет исследовать отдельные события, статьи, отзывы, категории и ошибки моделей, не запуская обучение при каждом изменении фильтра.
 
-> Документация актуализирована 28.12.2026 (состав классификации сокращён до шести задач); базовая документация от 15.12.2026 подготовлена по предоставленному README, notebook 02, исходникам фронтенда от 08.12.2026 и последним патчам Flight Delays. Версии инфраструктуры, остальные notebook и параметры сервера сохранены из исходной документации; их развёрнутое состояние отдельно не проверялось.
+В `models/notebooks/` находятся 14 ноутбуков для 10 проектов. Отчёты и веса хранятся в `models/artifacts/`. При обновлении существующей установки проверьте [локальные результаты](#перенос-локальных-результатов) перед перезапуском Docker.
 
 **Python · PySpark · Spark ML · JupyterLab · Next.js · React · TypeScript · FastAPI · PostgreSQL · Docker Compose**
 
@@ -14,7 +14,7 @@
 
 ```bash
 cd /opt/ml-playground
-docker compose --profile spark config
+docker compose --profile spark config --quiet
 docker compose --profile spark up -d --build
 docker compose --profile spark ps
 ```
@@ -36,6 +36,8 @@ docker compose --profile spark ps
 - [Другие направления](#другие-направления)
 - [Технологический стек и вычисления](#технологический-стек-и-вычисления)
 - [Структура проекта](#структура-проекта)
+- [Перенос локальных результатов](#перенос-локальных-результатов)
+- [Тесты](#тесты)
 - [Работа с датасетами](#работа-с-датасетами)
 - [Эксплуатация и обслуживание сервера](#эксплуатация-и-обслуживание-сервера)
 - [Безопасная очистка диска](#безопасная-очистка-диска)
@@ -79,16 +81,16 @@ docker compose --profile spark ps
 
 ### Ноутбуки и протокол разбиения
 
-Все пути ниже относительно `notebooks/classification/`. Доли указаны как целевые train / validation / test; фактическое количество объектов берётся из отчёта после очистки.
+Все пути ниже относительно `models/notebooks/classification/`. Доли указаны как целевые train / validation / test; фактическое количество объектов берётся из отчёта после очистки.
 
 | Notebook | Разбиение | Ключ эксперимента |
 |---|---|---|
-| `01_iris_balanced.ipynb` | 80 / 10 / 10, стратификация | `iris` |
-| `02_flight_delays_cost.ipynb` | 80 / 10 / 10, хронологически по плановому времени вылета | `flight_delays` |
-| `03_accident_severity_multiclass.ipynb` | 80 / 10 / 10 | `accident_severity` |
-| `04_arxiv_multilabel.ipynb` | 80 / 10 / 10, hash ID статьи | `arxiv_multilabel` |
-| `05_yelp_reviews_ordinal.ipynb` | ≈80 / 10 / 10, хронологически | `yelp_reviews` |
-| `06_hierarchical_amazon.ipynb` | 80 / 10 / 10, hash `parent_asin` | `amazon_hierarchical` |
+| `iris/01_iris_balanced.ipynb` | 80 / 10 / 10, стратификация | `iris` |
+| `flight_delays/02_flight_delays_cost.ipynb` | 80 / 10 / 10, хронологически по плановому времени вылета | `flight_delays` |
+| `accident_severity/03_accident_severity_multiclass.ipynb` | 80 / 10 / 10 | `accident_severity` |
+| `arxiv_multilabel/04_arxiv_multilabel.ipynb` | 80 / 10 / 10, hash ID статьи | `arxiv_multilabel` |
+| `yelp_reviews/05_yelp_reviews_ordinal.ipynb` | ≈80 / 10 / 10, хронологически | `yelp_reviews` |
+| `amazon_hierarchical/06_hierarchical_amazon.ipynb` | 80 / 10 / 10, hash `parent_asin` | `amazon_hierarchical` |
 
 - Train используется для обучения и формирования признакового пространства, validation — для подбора порогов и гиперпараметров, test — для итоговой оценки. В текущем Flight Delays победитель отмечается по стоимости на test; это ретроспективное сравнение, а для независимой оценки выбор модели следует фиксировать на validation.
 - `DATA_FRACTION` определяет долю обрабатываемого корпуса, а train cap ограничивает обучение конкретных моделей. Это разные параметры: полный test выбранного корпуса не должен автоматически сокращаться до train cap.
@@ -198,14 +200,14 @@ GBT снижает сценарную стоимость на 42,0% относи
     → экспорт пользовательского снимка Report.json
 ```
 
-**Единый контракт классификации — `artifacts/classification/<task>/lab.json` (`schema_version: 1`).** В нём сохраняются классы, размеры и распределение выборок, результаты моделей, метрики validation/test, пороги, кривые, параметры и тайминги в предусмотренных для задачи полях. Notebook 02 публикует `lab.json` атомарной заменой временного файла и обновляет `artifacts/index.json`; специфические данные Flight Delays находятся в `flights` и `event_explorer`.
+**Единый контракт классификации — `models/artifacts/classification/<task>/lab.json` (`schema_version: 1`).** В нём сохраняются классы, размеры и распределение выборок, результаты моделей, метрики validation/test, пороги, кривые, параметры и тайминги в предусмотренных для задачи полях. Notebook 02 публикует `lab.json` атомарной заменой временного файла и обновляет `models/artifacts/index.json`; специфические данные Flight Delays находятся в `flights` и `event_explorer`.
 
 | Файл | Роль |
 |---|---|
 | `lab.json` | Канонический результат вычислений notebook и источник данных фронтенда классификации |
 | `Report.json` | Скачиваемый из браузера отчёт (`ml-explorer-task-audit`, schema 1): снимок уже загруженного `lab.json`, состояние видимого экрана, инвентаризация полей и доступная диагностика |
 | `report.json` | Возможный исторический формат прежних версий и отдельных задач; не является источником актуального Flight Delays UI |
-| `artifacts/index.json` | Индекс экспериментов и ссылки на отчёты |
+| `models/artifacts/index.json` | Индекс экспериментов и ссылки на отчёты |
 
 `Report.json` не является файлом модели, не содержит бинарных карт, датасетов или весов и не заменяет `lab.json`. При изменении схемы необходимо синхронно обновлять notebook и потребителя. Не переименовывать несовместимый старый отчёт в `lab.json`.
 
@@ -219,50 +221,28 @@ GBT снижает сценарную стоимость на 42,0% относи
 
 Большие индивидуальные данные отделены от основного JSON и загружаются отдельно. Flight Delays, arXiv и Yelp публикуют версионированные каталоги данных, проверяют число записей и согласованность экспортированных прогнозов с отчётом. Нельзя удалять каталоги, на которые ссылается действующий манифест `lab.json`. Старые версии могут занимать значительное место; их удаление требует отдельной проверки ссылок и сохранения нужных экспериментов.
 
-Веб-сервис — статическая сборка Next.js (`out/`), раздаваемая nginx. Каталог `artifacts/` монтируется в него read-only, а `/api/` проксируется к FastAPI. Канонический `lab.json` nginx отдаёт с `no-store, no-cache, must-revalidate`. Дополнительные файлы могут кэшироваться; версионирование каталогов защищает от смешивания запусков. Изменение JSON и бинарных результатов не требует пересборки React, если схема осталась совместимой. Изменение TSX/JS и компонентов требует пересборки `web`.
+Веб-сервис — статическая сборка Next.js (`out/`), раздаваемая nginx. Nginx читает `models/artifacts/` через монтирование только для чтения. Адреса `/artifacts/…` сохранены. Пустая файловая система tmpfs скрывает вложенный каталог `weights/` от nginx. Запросы к `/api/` nginx передаёт в FastAPI. Канонический `lab.json` nginx отдаёт с `no-store, no-cache, must-revalidate`. Дополнительные файлы могут кэшироваться; версионирование каталогов защищает от смешивания запусков. Изменение JSON и бинарных результатов не требует пересборки React, если схема осталась совместимой. Изменение TSX/JS и компонентов требует пересборки `web`.
 
 ## Другие направления
 
 ### Регрессия
 
-В проекте предусмотрено направление регрессии. В нём отрабатываются:
-- EDA и анализ целевой переменной;
-- обработка пропусков, выбросов и категориальных признаков;
-- baseline и сравнение регрессионных моделей;
-- MAE, MSE, RMSE, R² и анализ остатков;
-- кросс-валидация и проверка обобщающей способности.
+В `models/notebooks/regression/` у каждого проекта есть локальный ноутбук и вариант `_spark.ipynb`. Это отдельные варианты расчётов. Оба публикуют результат в один каталог задачи, поэтому выбирайте один вариант на запуск.
 
-В каталоге данных присутствуют, в частности, `cover_type` и `taxi_payment`. Конкретная постановка и состав моделей определяются соответствующими ноутбуками.
+| Вкладка | Каталог проекта | Данные в интерфейсе |
+|---|---|---|
+| Недвижимость | `housing/` | `/artifacts/regression/housing/report.json` |
+| Алмазы | `outliers/` | Вкладка использует собственные демонстрационные данные. Ноутбуки анализируют цену бриллиантов и выбросы |
+| Walmart Sales | `walmart/` | `/artifacts/regression/walmart/report.json` |
 
 ### Forecasting
 
-Основной описанный эксперимент — прогноз среднемесячной температуры по данным RusWeather-GF.
+В `models/notebooks/forecasting/weather/` два последовательных шага.
 
-- Данные: 593 метеостанции, период 1980–2023.
-- Подходы: временной EDA, лаги, скользящие признаки и сезонность.
-- Модель: Prophet с прогнозными интервалами.
-- Оценка: backtesting, hold-out, MAE, coverage и диагностика bias.
+1. `01_weather.ipynb` готовит данные в `data/weather/cities/`, включая `cities_daily.csv` и `cities_daily_meta.json`.
+2. `02_weather_spark.ipynb` сравнивает модели и сохраняет `stations.json`, `cities.json`, `leaderboards.json` и графики в `models/artifacts/weather/cities/`.
 
-Результаты исходного эксперимента:
-- Backtesting (2011–2023): MAE около 2 °C, coverage 95,5%.
-- Hold-out (2024–2026): MAE 1,82 °C, bias +1,24, coverage 83,3%.
-
-Вывод эксперимента: экстраполяция тренда на длинный горизонт требует осторожности; долгосрочный прогноз следует интерпретировать вместе с интервалами неопределённости.
-
-### Вводные эксперименты
-
-В проекте также сохранён вводный Titanic-кейс:
-- 891 пассажир, 15 колонок;
-- EDA, обработка пропусков, one-hot encoding и преобразование `fare`;
-- baseline, Logistic Regression и Random Forest;
-- accuracy, precision, recall, F1, confusion matrix и CV.
-
-Результаты исходного эксперимента:
-- Baseline: 0,618.
-- Logistic Regression: 0,826.
-- Random Forest: 0,815.
-
-Эти результаты относятся к конкретному учебному эксперименту и не являются показателями качества остальных задач проекта.
+Веб-интерфейс загружает `stations.json` и `cities.json`. В индексе указан `leaderboards.json` с результатами сравнения моделей. Файл `data/weather/LICENSE.txt` относится к историческим материалам RusWeather-GF в `frontend/public/`.
 
 ## Технологический стек и вычисления
 
@@ -272,7 +252,7 @@ GBT снижает сценарную стоимость на 42,0% относи
 - **Классический ML:** scikit-learn и используемые в отдельных экспериментах библиотеки моделей.
 - **Распределённые вычисления:** Apache Spark / PySpark 3.5.3, Spark ML, Java 17.
 - **Текстовые задачи:** Spark ML — токенизация, HashingTF и IDF; размерность TF-IDF для arXiv/Yelp/Amazon по умолчанию 8192.
-- **Forecasting:** Prophet.
+- **Forecasting** — базовые прогнозы, Ridge, Random Forest, XGBoost, SARIMAX, MLP и LSTM.
 - **Интерфейс:** Next.js 14.2.3 (App Router, static export), React 18.3.1, TypeScript 5.4.5, Tailwind CSS 3.4.3, Zustand 4.5.2, Framer Motion 11.1.9, Recharts 2.12.6, ECharts 5.6.0, Lucide React 0.379.0, Radix UI, Canvas/SVG, WebGL и Web Workers. Сборка Node.js 20, раздача nginx.
 - **Геовизуализация:** OpenStreetMap raster tiles и Canvas для Flight Delays; бинарные данные и типизированные массивы для больших выборок.
 - **Форматы данных и обмена:** CSV, Parquet, JSON, little-endian binary; Kaggle/KaggleHub и источники отдельных лабораторий.
@@ -308,72 +288,53 @@ GBT снижает сценарную стоимость на 42,0% относи
 
 ## Структура проекта
 
-Основные каталоги (схема, не полный вывод `tree`; серверные каталоги сохранены из исходной документации):
+| Путь | Назначение |
+|---|---|
+| `models/notebooks/classification/<task>/` | Iris, Flight Delays, US Accidents, arXiv, Yelp Reviews и Amazon Taxonomy |
+| `models/notebooks/regression/<task>/` | California Housing, Diamonds и Walmart Sales |
+| `models/notebooks/forecasting/weather/` | Подготовка данных и прогноз погоды |
+| `models/artifacts/index.json` | Список опубликованных отчётов. Ссылки начинаются с `artifacts/` для совместимости с веб-интерфейсом |
+| `models/artifacts/<category>/<task>/` | Отчёты, метрики, графики и файлы интерактивных визуализаций |
+| `models/artifacts/weather/cities/` | Данные ML Weather |
+| `models/artifacts/weights/<category>/<task>/` | Веса, конвейеры Spark и метаданные моделей |
+| `data/` | Исходные данные и временные файлы |
+| `frontend/` | Next.js, компоненты ML Explorer и конфигурация nginx |
+| `db/init.sql` | Создание таблиц PostgreSQL |
+| `scripts/run_api.py` | Ожидание PostgreSQL, регистрация моделей и запуск Uvicorn |
+| `scripts/register_models.py` | Синхронизация метаданных по задаче, имени модели и версии |
+| `scripts/main.py` | FastAPI, метрики, предсказания и кэш моделей |
+| `scripts/api_reports.py` | Чтение отчётов для API |
+| `spark/install_dependencies.py` | Установка Python-пакетов при сборке образов |
+| `tests/` | Тесты структуры, отчётов, API, регистрации и конфигурации Spark |
 
-```text
-ml-playground/
-├── docker-compose.yml
-├── frontend/
-│   ├── app/                          # маршруты Next.js
-│   ├── components/
-│   │   ├── classification/           # общие лаборатории и графики
-│   │   │   ├── charts/
-│   │   │   └── explorers/
-│   │   ├── flights/
-│   │   │   ├── FlightDelaysPage.tsx
-│   │   │   ├── AviationControlCenter.tsx
-│   │   │   ├── FlightUniverseMap.tsx
-│   │   │   ├── FlightPRExplorer.tsx
-│   │   │   └── flightLabSnapshot.ts
-│   │   ├── accidents/
-│   │   ├── regression/
-│   │   ├── weather/
-│   │   ├── shared/
-│   │   └── ui/
-│   ├── lib/                         # типы, store, экспорт отчётов
-│   ├── public/
-│   ├── package.json
-│   ├── next.config.js
-│   └── nginx.conf
-├── notebooks/
-│   └── classification/              # notebook 01–08
-├── data/
-│   └── spark_cache/
-├── models/
-├── artifacts/
-│   ├── index.json
-│   └── classification/
-│       └── flight_delays/
-│           ├── lab.json
-│           └── explorer_<run_id>/
-│               ├── events.bin
-│               └── scores-*.bin
-├── scripts/
-├── db/
-├── spark/
-├── spark-apps/
-└── spark-state/
+Все образы собираются из корневого `Dockerfile`. Сервисы `spark-master`, `spark-worker` и `spark-history` используют стадию `spark`. Версии общих библиотек берутся из `requirements.txt`.
+
+API сканирует только `weights/<category>/<task>/*.json`. Повторный запуск сохраняет идентификаторы моделей и историю предсказаний. Записи без соответствующего манифеста получают статус `archived`. Метод `POST /predict/{task}` работает с файлами Joblib. Одного манифеста или каталога Spark для неё недостаточно.
+
+## Перенос локальных результатов
+
+При чистом клонировании этот шаг можно пропустить. Если на сервере уже выполнялось обучение, сохраните копию старых результатов до обновления Git. В репозитории есть только часть отчётов и весов. Файлы, созданные на сервере вне Git, при обновлении останутся на старых местах.
+
+После завершения расчётов перенесите из копии только нужные проекты. Имена каталогов задач совпадают с каталогами в `models/notebooks/`.
+
+| Старое расположение | Новое расположение |
+|---|---|
+| `artifacts/<category>/<task>/` | `models/artifacts/<category>/<task>/` |
+| `artifacts/weather/cities/` | `models/artifacts/weather/cities/` |
+| `models/<category>/<task>/` | `models/artifacts/weights/<category>/<task>/` |
+
+Сохраняйте `lab.json` вместе с каталогами, на которые указывает его манифест. Если файлы уже есть на новом месте, сверьте версии перед заменой. В `models/artifacts/index.json` переносите только записи для существующих отчётов. Для публикации уже рассчитанных результатов повторное обучение не требуется.
+
+## Тесты
+
+В корне проекта в окружении с зависимостями ML выполните следующие команды.
+
+```bash
+python -m unittest discover -s tests -v
+docker compose --profile spark config --quiet
 ```
 
-| Каталог | Назначение |
-|---|---|
-| `frontend/` | Next.js / React, ML Explorer |
-| `frontend/components/classification/` | Общий интерфейс классификации и индивидуальные Explorer-компоненты |
-| `frontend/components/flights/` | Flight Delays, Aviation Control Center, карта, PR Explorer и адаптер отчёта |
-| `frontend/lib/` | Типы, состояние, экспорт `Report.json` и служебные функции |
-| `frontend/public/` | Статические ресурсы |
-| `notebooks/` | Jupyter Notebook с экспериментами |
-| `notebooks/classification/` | Шесть ноутбуков классификации |
-| `data/` | Датасеты и подготовленные данные |
-| `models/` | Сохранённые обученные модели |
-| `artifacts/` | Отчёты, метрики и результаты экспериментов |
-| `scripts/` | Вспомогательные Python-скрипты |
-| `db/` | SQL инициализация и объекты базы данных |
-| `spark/` | Конфигурация и файлы Spark |
-| `spark-apps/` | Spark-приложения, если используются |
-| `spark-state/` | Состояние Spark, event logs и временные рабочие данные |
-
-Корневые Dockerfile и Compose-конфигурация управляют сборкой и запуском сервисов. Специализированные файлы Spark не следует удалять только потому, что основной запуск выполняется через единый Docker Compose.
+В работающем проекте Python-тесты можно запустить командой `docker compose exec -T ml python -m unittest discover -s tests -v`. Они проверяют соответствие проектов вкладкам, пути в ноутбуках, выдачу отчётов, регистрацию и загрузку моделей, параметры сборки и тома. Тесты не запускают обучение и не подключаются к рабочей БД.
 
 ## Работа с датасетами
 
@@ -381,12 +342,12 @@ ml-playground/
 
 - `data/` — рабочие наборы данных проекта; `data/spark_cache/` — временные загрузки и подготовленные данные Spark.
 - `data/spark_cache/classification_runs/<task>/<run_id>/` — изолированный каталог конкретного запуска классификации (в Spark-контейнерах доступен через `/opt/spark/data/spark_cache/`).
-- `models/` — сохранённые обученные модели и их манифесты.
-- `artifacts/` — отчёты, метрики, карты, индивидуальные прогнозы и метаданные исследователей.
+- `models/artifacts/weights/` — сохранённые обученные модели и их манифесты.
+- `models/artifacts/` — отчёты, метрики, карты, индивидуальные прогнозы и метаданные исследователей.
 
 ### Жизненный цикл классификационных датасетов
 
-В актуальных ноутбуках классификации каждый новый полный запуск получает датасет заново, вместо неявного использования устаревшего кэша. Это относится к обновлённым notebook 01–08, а не ко всем вспомогательным задачам проекта.
+В актуальных ноутбуках классификации каждый новый полный запуск получает датасет заново, вместо неявного использования устаревшего кэша. Этот порядок действует для ноутбуков классификации 01–06.
 
 1. Создать уникальный `RUN_DIR` с маркером `.classification_run.json`.
 2. Загрузить источник в каталог текущего запуска: Iris из фиксированной версии исходного CSV, Flight/Accidents/arXiv/Yelp — Kaggle, Amazon — официальные файлы Amazon Reviews 2023.
@@ -429,8 +390,8 @@ docker compose ps
 |---|---|---|
 | `/opt/ml-playground/data/` | Датасеты проекта | Не удалять без проверки использования |
 | `/opt/ml-playground/data/spark_cache/` | Временные данные и кэш источников | Изолированные run-каталоги; адресная очистка после остановки задач |
-| `/opt/ml-playground/models/` | Модели | Сохранять |
-| `/opt/ml-playground/artifacts/` | Отчёты и результаты | Сохранять |
+| `/opt/ml-playground/models/artifacts/weights/` | Модели | Сохранять |
+| `/opt/ml-playground/models/artifacts/` | Отчёты и результаты | Сохранять |
 | `/opt/ml-playground/spark-state/events/` | История Spark-приложений | Допускается политика хранения завершённых логов |
 | `/opt/ml-playground/spark-state/work/` | Временные рабочие данные Spark | Проверять активные приложения перед очисткой |
 
@@ -501,31 +462,14 @@ Docker и containerd управляют этими данными самосто
 
 ## Безопасная очистка диска
 
-В наборе обновлений ноутбуков предусмотрен `notebooks/classification/cleanup_classification_datasets.py`. Он предназначен для адресной уборки известных старых датасетов и незавершённых/устаревших run-каталогов, а не для глобального удаления файлов сервера. Перед использованием необходимо убедиться, что скрипт установлен в указанном пути, завершить активные training kernels и остановить выполняющиеся Spark-приложения.
+Проверить занятое место можно из корня проекта.
 
 ```bash
-cd /opt/ml-playground
-
-# Проверить объёмы (ничего не удаляет)
-du -sh data models artifacts spark-state
-
+du -sh data models/artifacts spark-state
 df -h /
-
-# Dry run: список разрешённых кандидатов и оценка объёма
-python3 notebooks/classification/cleanup_classification_datasets.py --project "$PWD"
-
-# Только после проверки списка и отсутствия активных задач:
-# python3 notebooks/classification/cleanup_classification_datasets.py --project "$PWD" --apply
 ```
 
-Скрипт также проверяет известные Kaggle-кэши на хосте. Даже разрешённый кандидат может использоваться другим проектом — это необходимо проверить вручную. Не применять `--apply`, если список содержит общий кэш, который требуется сохранить. Неопознанные пути выводятся для ручной проверки, а не удаляются автоматически. Для отдельной проверки внутреннего Kaggle-кэша контейнера:
-
-```bash
-docker exec -i ml-playground python - --container-cache \
-  < notebooks/classification/cleanup_classification_datasets.py
-```
-
-Автоматическая очистка текущего run-каталога не заменяет обслуживание исторических артефактов. Модели, `lab.json`, бинарные данные исследователей, базы и Docker volumes должны сохраняться. Старые версии Explorer-артефактов проверяются отдельно по манифестам действующих отчётов. Не удалять целиком `data/`, `models/`, `artifacts/` или `spark-state/`.
+Перед очисткой `data/spark_cache/classification_runs/` убедитесь, что соответствующие вычисления завершены. Сверьте идентификатор запуска с файлом `.classification_run.json`. Каталоги с весами, отчётами, данными визуализаций и тома PostgreSQL храните отдельно от временных файлов Spark.
 
 ## Изоляция Franklins Knowledge Hub
 
@@ -548,7 +492,7 @@ docker exec -i ml-playground python - --container-cache \
 Из корня проекта (на сервере `/opt/ml-playground`), с настроенным `.env` и доступом к источникам датасетов:
 
 ```bash
-docker compose --profile spark config
+docker compose --profile spark config --quiet
 docker compose --profile spark up -d --build
 docker compose --profile spark ps
 docker compose --profile spark logs --tail=100

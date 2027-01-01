@@ -11,9 +11,7 @@ fastparquet>=2024.5.0
 scikit-learn==1.5.2
 lightgbm==4.5.0
 statsmodels>=0.14
-# xgboost ставится отдельно с --no-deps (см. Dockerfile STAGE 1)
-# torch ставится отдельно из CPU-индекса (см. Dockerfile STAGE 1)
-# catboost ставится отдельно с --no-deps (тянет nvidia как xgboost)
+# xgboost, catboost и torch CPU устанавливает spark/install_dependencies.py
 imbalanced-learn>=0.12
 
 # === Time series ===
@@ -66,5 +64,8 @@ pyspark==3.5.3
 
 # === Compressed datasets (Yelp / JSON.ZST) ===
 zstandard==0.23.0
+
+# === Compose configuration tests ===
+PyYAML>=6.0
 
 # Apache ECharts is an npm dependency: frontend/package.json (not pip).

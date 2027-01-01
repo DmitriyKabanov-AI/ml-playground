@@ -1,17 +1,8 @@
-﻿"""
-Сканирует models/**/*.json и регистрирует модели в PostgreSQL.
+"""Synchronize model manifests with PostgreSQL, preserving prediction history.
 
-ВАЖНО: при каждом запуске полностью сбрасывает состояние БД
-(TRUNCATE models, datasets) — поэтому безопасно вызывать из entrypoint.
-
-Task формируется как `<category>_<slug>[_<station>]`:
-    classification_iris
-    classification_breast_cancer_fp
-    regression_housing
-    forecasting_weather_20107
-
-Запуск: docker compose exec ml python scripts/register_models.py
+    docker compose exec ml python -m scripts.register_models
 """
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -30,32 +21,43 @@ def get_conn():
     )
 
 
+WEIGHTS = Path(__file__).resolve().parents[1] / "models" / "artifacts" / "weights"
 CATEGORIES = ("classification", "regression", "forecasting")
 
 
-def category_from_path(json_path: Path) -> str | None:
-    parts = [p.lower() for p in json_path.parts]
-    for cat in CATEGORIES:
-        if cat in parts:
-            return cat
-    return None
-
-
-def slug_from_path(json_path: Path) -> str:
-    return json_path.parent.name.lower()
+def read_manifests(root: Path):
+    # Only the top level of a task contains registry entries. Nested Spark
+    # directories can contain arbitrary metadata, including manifest.json.
+    for category in CATEGORIES:
+        for path in sorted((root / category).glob("*/*.json")):
+            if path.name.startswith(".") or path.parent.name.startswith("."):
+                continue
+            try:
+                meta = json.loads(path.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"Не удалось прочитать {path}: {exc}") from exc
+            if isinstance(meta, dict) and meta.get("model"):
+                yield path, meta
 
 
 def build_task(meta: dict, json_path: Path) -> str:
-    cat = category_from_path(json_path)
-    if not cat:
-        return "unknown"
-    slug = slug_from_path(json_path)
-    task = f"{cat}_{slug}"
-    if cat == "forecasting":
-        st = meta.get("station")
-        if st is not None:
-            task = f"{task}_{st}"
+    category = json_path.parent.parent.name
+    task = f"{category}_{json_path.parent.name}"
+    if category == "forecasting" and meta.get("station") is not None:
+        task += f"_{meta['station']}"
     return task
+
+
+def model_file(meta: dict, json_path: Path) -> Path:
+    # Notebooks write a stable model filename next to a timestamped JSON.
+    # Older metadata can contain Windows separators or the former root.
+    declared = meta.get("model_path") or meta.get("spark_model")
+    if declared:
+        name = Path(str(declared).replace("\\", "/")).name
+        if name in {"", ".", ".."}:
+            raise ValueError(f"Некорректный путь модели в {json_path}")
+        return json_path.with_name(name)
+    return json_path.with_suffix(".joblib")
 
 
 def extract_metrics(meta: dict) -> dict:
@@ -98,9 +100,10 @@ def register_dataset(cur, task: str, meta: dict) -> int:
         raise RuntimeError(f"Не удалось получить dataset id для ({name}, {version})")
     return row[0]
 
+
 def register_model(cur, task: str, meta: dict, json_path: Path):
     model_name = str(meta.get("model") or json_path.stem)
-    model_path = str(json_path.with_suffix(".joblib"))
+    model_path = str(model_file(meta, json_path))
     metrics = extract_metrics(meta)
     params = meta.get("params") or {}
     version = str(meta.get("saved_at") or json_path.stem)[:19]
@@ -108,6 +111,19 @@ def register_model(cur, task: str, meta: dict, json_path: Path):
     dataset_id = register_dataset(cur, task, meta)
     extra_meta = {k: v for k, v in meta.items()
                   if k not in ("metrics", "params", "metrics_at_optimal")}
+
+    # Match the existing registry key, including records from before the move.
+    # Reuse the id so the foreign keys in predictions remain valid.
+    cur.execute("""
+        UPDATE models SET dataset_id=%s, path=%s, metrics=%s, params=%s,
+                          meta=%s, status='inactive'
+        WHERE task=%s AND name=%s AND version=%s
+        RETURNING id
+    """, (dataset_id, model_path, Json(metrics), Json(params), Json(extra_meta),
+          task, model_name, version))
+    existing = cur.fetchone()
+    if existing:
+        return existing[0]
 
     cur.execute("""
         INSERT INTO models
@@ -125,7 +141,7 @@ def pick_active_models(cur):
         "regression":     ("rmse",      "ASC"),
         "forecasting":    ("skill_avg", "DESC"),
     }
-    cur.execute("SELECT DISTINCT task FROM models")
+    cur.execute("SELECT DISTINCT task FROM models WHERE status='inactive'")
     tasks = [r[0] for r in cur.fetchall()]
 
     for task in tasks:
@@ -139,8 +155,8 @@ def pick_active_models(cur):
 
         sql = f"""
             SELECT id FROM models
-            WHERE task=%s AND metrics ? %s
-            ORDER BY (metrics->>%s)::float {direction}
+            WHERE task=%s AND status='inactive' AND metrics ? %s
+            ORDER BY (metrics->>%s)::float {direction}, id
             LIMIT 1
         """
         cur.execute(sql, (task, metric, metric))
@@ -148,64 +164,27 @@ def pick_active_models(cur):
         if not row:
             continue
         best_id = row[0]
-        cur.execute("UPDATE models SET status='inactive' WHERE task=%s", (task,))
         cur.execute("UPDATE models SET status='active' WHERE id=%s", (best_id,))
         print(f"  [{task:40s}] active = id {best_id:3d} ({metric} {direction})")
 
 
-def main():
-    models_root = Path("/app") / "models"
-    json_files = sorted(models_root.glob("**/*.json"))
-    print(f"Найдено JSON-метаданных: {len(json_files)}")
-
-    conn = get_conn()
-    cur = conn.cursor()
-
-    # ВАЖНО: полный сброс перед регистрацией
-    # (чтобы не накапливались старые task'и при смене логики)
-    print("Сброс БД (TRUNCATE models, datasets)...")
-    cur.execute("TRUNCATE predictions, models, datasets RESTART IDENTITY CASCADE;")
-    conn.commit()
-    print()
-
-    inserted = 0
-    for jp in json_files:
-        if jp.name.startswith("."):
-            continue
-        try:
-            meta = json.loads(jp.read_text(encoding="utf-8"))
-        except Exception as e:
-            print(f"  [SKIP] {jp.name}: {e}")
-            continue
-        task = build_task(meta, jp)
-        if task == "unknown":
-            print(f"  [SKIP] {jp.name}: task не определён")
-            continue
-        mid = register_model(cur, task, meta, jp)
-        print(f"  [ADD] {task:40s} | id={mid:3d} | {jp.name}")
-        inserted += 1
-
-    conn.commit()
-    print()
-    print(f"Вставлено: {inserted}")
-    print()
-    print("Выбор активных моделей:")
+def sync_registry(cur, manifests):
+    """Refresh in a single transaction. An empty mount must not reset the DB."""
+    if not manifests:
+        raise ValueError("Нет метаданных моделей. Проверьте models/artifacts/weights")
+    cur.execute("LOCK TABLE models IN SHARE ROW EXCLUSIVE MODE")
+    cur.execute("UPDATE models SET status='archived' WHERE status IN ('active', 'inactive')")
+    for path, meta in manifests:
+        task = build_task(meta, path)
+        register_model(cur, task, meta, path)
     pick_active_models(cur)
-    conn.commit()
 
-    cur.execute("""
-        SELECT task, COUNT(*),
-               COUNT(*) FILTER (WHERE status='active') AS n_active
-        FROM models GROUP BY task ORDER BY task
-    """)
-    print()
-    print("Итого в БД по задачам:")
-    for task, cnt, na in cur.fetchall():
-        mark = "OK" if na == 1 else "!!"
-        print(f"  [{mark}] {task:40s}: {cnt} моделей, активных {na}")
 
-    cur.close()
-    conn.close()
+def main():
+    manifests = list(read_manifests(WEIGHTS))
+    print(f"Найдено JSON-метаданных: {len(manifests)}")
+    with closing(get_conn()) as conn, conn, conn.cursor() as cur:
+        sync_registry(cur, manifests)
 
 
 if __name__ == "__main__":

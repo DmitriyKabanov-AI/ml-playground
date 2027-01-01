@@ -52,11 +52,8 @@ def load_model(model_id: int, path: str):
     if model_id in _cache:
         return _cache[model_id]
     p = Path(path)
-    if not p.exists():
-        alt = Path("/app") / p.relative_to(p.anchor) if p.is_absolute() else p
-        if not alt.exists():
-            raise HTTPException(404, f"Модель не найдена: {path}")
-        p = alt
+    if not p.is_file() or p.suffix != ".joblib":
+        raise HTTPException(404, f"Файл модели joblib не найден: {path}")
     m = joblib.load(p, mmap_mode="r")
     _cache[model_id] = m
     return m
@@ -72,7 +69,7 @@ class PredictRequest(BaseModel):
 def health():
     try:
         conn = get_conn(); cur = conn.cursor()
-        cur.execute("SELECT COUNT(*) AS n FROM models")
+        cur.execute("SELECT COUNT(*) AS n FROM models WHERE status <> 'archived'")
         n = cur.fetchone()["n"]
         conn.close()
         return {"status": "ok", "models_in_db": n}
@@ -86,7 +83,7 @@ def list_tasks():
     cur.execute("""
         SELECT task, COUNT(*) AS n_models,
                COUNT(*) FILTER (WHERE status='active') AS n_active
-        FROM models GROUP BY task ORDER BY task
+        FROM models WHERE status <> 'archived' GROUP BY task ORDER BY task
     """)
     rows = cur.fetchall()
     conn.close()
@@ -98,7 +95,7 @@ def list_models(task: str):
     conn = get_conn(); cur = conn.cursor()
     cur.execute("""
         SELECT id, name, metrics, status, version, created_at
-        FROM models WHERE task = %s ORDER BY id
+        FROM models WHERE task = %s AND status <> 'archived' ORDER BY id
     """, (task,))
     rows = cur.fetchall()
     conn.close()
@@ -135,7 +132,7 @@ def metrics_for_task(task: str):
 
     cur.execute("""
         SELECT id, name, metrics, status, version, meta, created_at
-        FROM models WHERE task = %s ORDER BY id
+        FROM models WHERE task = %s AND status <> 'archived' ORDER BY id
     """, (task,))
     rows = cur.fetchall()
     conn.close()
@@ -187,7 +184,11 @@ def predict(task: str, req: PredictRequest):
         conn.close()
         raise HTTPException(404, f"Нет активной модели для '{task}'")
 
-    model = load_model(row["id"], row["path"])
+    try:
+        model = load_model(row["id"], row["path"])
+    except Exception:
+        conn.close()
+        raise
     X = np.array([req.features], dtype="float32")
 
     t0 = time.time()

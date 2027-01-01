@@ -53,8 +53,6 @@ data/**/*.tar
 *.csv.gz
 *.parquet
 
-# Но .gitkeep в data/ и models/ оставляем — они держат структуру папок
-
 # ---------- Node / frontend ----------
 node_modules/
 frontend/node_modules/
@@ -101,10 +99,3 @@ ps-output.txt
 # ---------- Trash / корзина ----------
 .Trash-*/
 .Trash-0/
-
-# ---------- .txt ----------
-# Все .txt игнорируются (случайные дампы проекта),
-# кроме трёх важных файлов:
-!requirements.txt
-!data/weather/LICENSE.txt
-!data/weather/README.txt
