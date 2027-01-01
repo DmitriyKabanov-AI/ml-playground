@@ -100,3 +100,7 @@ ps-output.txt
 # ---------- Trash / корзина ----------
 .Trash-*/
 .Trash-0/
+
+# Generated directory listings and source dumps
+dirs.txt
+code_dump.txt
