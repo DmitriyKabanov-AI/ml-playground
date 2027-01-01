@@ -175,6 +175,12 @@ services:
     ports:
       - "8085:8085"
       - "7077:7077"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('spark-master', 7077), 2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
     volumes:
       - ./models/artifacts:/app/models/artifacts
       - ./data:/opt/spark/data
@@ -200,7 +206,8 @@ services:
     profiles: ["spark"]
     user: root
     depends_on:
-      - spark-master
+      spark-master:
+        condition: service_healthy
     # 36g — лимит контейнера; 32g — бюджет executor heap у Worker.
     # При LXC 50 GiB суммарный лимит ML выше доступной RAM; нужен запас для других сервисов (рекомендуется 64 GiB).
     # 6g сверх heap executor (30g) для JVM, Python workers и служебных процессов.
@@ -242,7 +249,8 @@ services:
     profiles: ["spark"]
     user: root
     depends_on:
-      - spark-master
+      spark-master:
+        condition: service_healthy
     command: >
       /opt/spark/sbin/start-history-server.sh
     environment:

@@ -7,6 +7,9 @@ config/
 # Large runtime data: mounted into containers through volumes.
 data/
 models/
+artifacts/
+notebooks/
+spark-apps/
 spark-state/
 
 # Dataset download/cache directories (including nested locations).

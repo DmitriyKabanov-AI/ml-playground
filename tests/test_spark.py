@@ -25,6 +25,13 @@ class ContainerTests(unittest.TestCase):
             build = self.services[name]["build"]
             self.assertEqual(build, {"context": ".", "dockerfile": "Dockerfile", "target": "spark"})
 
+    def test_master_is_ready_before_workers_start(self):
+        master = self.services["spark-master"]
+        self.assertIn("7077", " ".join(master["healthcheck"]["test"]))
+        for name in ("spark-worker", "spark-history"):
+            self.assertEqual(self.services[name]["depends_on"]["spark-master"]["condition"],
+                             "service_healthy")
+
     def test_bind_mounts_preserve_urls_and_worker_paths(self):
         for name in ("spark-master", "spark-worker", "api"):
             suffix = ":ro" if name == "api" else ""
