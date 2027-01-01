@@ -1,7 +1,7 @@
 export type ExplorerModel={name:string;threshold:number;file?:string;constant?:number;validation_hist:number[][]};
 export type Airport={code:string;name:string;city:string;lat:number|null;lon:number|null};
 export type FeatureScale={name:string;low:number;median:number;high:number;reference:number};
-export type Manifest={version:1;task:"flight_delays";directory:string;split:"test";count:number;columns:string[];data_file:"events.bin";data_dtype:"float32-le";score_dtype:"float64-le";bins:number;models:ExplorerModel[];order_sha256:string;year?:number;horizon_hours?:number;history_used?:boolean;airports?:Airport[];airlines?:{code:string;name:string}[];tails?:string[];families?:string[];feature_scales?:FeatureScale[];reference_label?:string};
+export type Manifest={version:1;task:"flight_delays"|"network_intrusion";directory:string;split:"test";count:number;columns:string[];data_file:"events.bin";data_dtype:"float32-le";score_dtype:"float64-le";bins:number;models:ExplorerModel[];order_sha256:string;year?:number;horizon_hours?:number;history_used?:boolean;airports?:Airport[];airlines?:{code:string;name:string}[];tails?:string[];families?:string[];feature_scales?:FeatureScale[];reference_label?:string};
 export type Events={manifest:Manifest;rows:Float32Array};
 export type Score=Float64Array|number;
 export type Counts={tp:number;tn:number;fp:number;fn:number};

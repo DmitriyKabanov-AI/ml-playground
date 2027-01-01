@@ -5,7 +5,7 @@ import type { Model, Report } from "./labTypes";
 
 type SparkMeta = { n_rows_raw?:number; n_rows_used?:number; ui?:SparkRunData["ui"]; mode?:string; spark_version?:string; master?:string; app_id?:string; cores?:number; executor_cores?:number; executor_memory?:string; driver_memory?:string; default_parallelism?:number; shuffle_partitions?:number; data_fraction?:number; shared_dir?:string };
 type TimedReport=Report&{n_rows_raw?:number;n_rows_used?:number;data_fraction?:number;spark_info?:SparkMeta;stage_timings?:Record<string,number>;timings?:Record<string,number>;evaluation_timings?:Record<string,{validation?:number;test?:number}>;scientific_explorer?:{timings?:{fit:number;project:number;export:number}}};
-type Kind="test"|"split"|"eda"|"train"|"inference"|"comparison"|"projection"|"summary"|"diagnostics";
+type Kind="test"|"split"|"eda"|"train"|"inference"|"comparison"|"projection"|"summary"|"diagnostics"|"fuzzy";
 const Context=createContext<{report:TimedReport;model:Model}|null>(null);
 const valid=(v:unknown):v is number=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
 export const formatStageTime=(v:unknown)=>!valid(v)?"—":v<60?`${v.toFixed(v<10?2:1)} с`:v<3600?`${Math.floor(v/60)} мин ${Math.floor(v%60)} с`:`${Math.floor(v/3600)} ч ${Math.floor(v%3600/60)} мин ${Math.floor(v%60)} с`;
