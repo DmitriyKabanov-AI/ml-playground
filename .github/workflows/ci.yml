@@ -1,0 +1,105 @@
+name: CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Python, API and PostgreSQL registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '5432'
+      DB_USER: ci
+      DB_PASSWORD: local-ci-only
+      DB_NAME: ml_ci
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Validate Compose and Python sources
+        run: |
+          printf 'POSTGRES_USER=%s\nPOSTGRES_DB=%s\nPOSTGRES_PASSWORD=%s\n' \
+            "$DB_USER" "$DB_NAME" "$DB_PASSWORD" > .env
+          docker compose --profile spark config --quiet
+          python -m compileall -q scripts spark tests
+      - name: Install test dependencies from project constraints
+        run: |
+          grep -Ei '^(numpy|joblib|psycopg2-binary|fastapi|pydantic|pyyaml)[=<>]' requirements.txt > "$RUNNER_TEMP/ci-requirements.txt"
+          python -m pip install -r "$RUNNER_TEMP/ci-requirements.txt"
+      - name: Run unit tests including notebook layout and migration checks
+        run: python -m unittest discover -s tests -t . -v
+      - name: Verify repeatable registration against a disposable PostgreSQL instance
+        run: |
+          docker compose up -d --wait --wait-timeout 90 db
+          python - <<'PY'
+          from contextlib import closing
+          from scripts import register_models as registry
+
+          def snapshot():
+              registry.main()
+              with closing(registry.get_conn()) as conn, conn.cursor() as cur:
+                  cur.execute("SELECT id, task, name, version, status FROM models ORDER BY id")
+                  return cur.fetchall()
+
+          first = snapshot()
+          assert first and any(row[-1] == "active" for row in first), "No models selected"
+          assert first == snapshot(), "Re-registering the same metadata changed the registry"
+          print("Registry entries verified:", len(first))
+          PY
+      - name: Remove the temporary database
+        if: always() && hashFiles('.env') != ''
+        run: docker compose down --volumes
+
+  spark:
+    name: Spark standalone worker and SQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Run the opt-in integration test on a one-worker cluster
+        run: |
+          # Use the same Spark distribution as the project. The test driver advertises itself as ml.
+          docker run --rm -i --hostname ml --workdir /tmp \
+            -v "$PWD/tests:/ci/tests:ro" --entrypoint bash \
+            apache/spark:3.5.3-scala2.12-java17-python3-ubuntu -se <<'BASH'
+          export SPARK_HOME=/opt/spark
+          export PATH="$SPARK_HOME/bin:$PATH"
+          export PYTHONPATH="$SPARK_HOME/python:$SPARK_HOME/python/lib/pyspark.zip:$(echo "$SPARK_HOME"/python/lib/py4j-*.zip)"
+          export SPARK_MASTER_URL=spark://ml:7077 RUN_SPARK_INTEGRATION=1
+          spark-class org.apache.spark.deploy.master.Master --host ml --port 7077 >master.log 2>&1 &
+          spark-class org.apache.spark.deploy.worker.Worker --host ml --cores 1 --memory 1g \
+            --work-dir /tmp/work "$SPARK_MASTER_URL" >worker.log 2>&1 &
+          trap 'if [ "$?" -ne 0 ]; then cat master.log worker.log; fi' EXIT
+          timeout 90 bash -c 'until grep -q "Successfully registered with master" worker.log; do sleep 1; done'
+          timeout 180 python3 -m unittest discover -s /ci/tests -p test_spark_runtime.py -v
+          BASH
+
+  frontend:
+    name: Next.js static build and Nginx image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and verify the frontend image
+        run: |
+          docker build --target web --tag ml-web-ci .
+          docker run --rm --entrypoint sh ml-web-ci -ec 'test -s /usr/share/nginx/html/index.html'
